@@ -1,0 +1,8 @@
+package-as: AhjCharacterPanel
+
+enable-nolib-creation: no
+
+ignore:
+  .release/
+  *.bat
+  *.ps1

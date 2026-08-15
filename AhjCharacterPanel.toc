@@ -1,0 +1,7 @@
+## Interface: 120100
+## Title: AhjCharacterPanel
+## Notes: Usable CharacterPanel without massive bloat of useless crap. Community-maintained continuation of BetterCharacterPanel.
+## Version: 2.6.0
+## Author: Ahj	
+
+AhjCharacterPanel.lua

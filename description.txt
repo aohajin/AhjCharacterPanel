@@ -1,0 +1,35 @@
+# AhjCharacterPanel
+
+*A usable CharacterPanel without the massive bloat of useless crap — now back in active maintenance.*
+
+AhjCharacterPanel is a community-maintained continuation of the popular addon **BetterCharacterPanel** (BCP). The original author is no longer maintaining the addon, so this project has taken over to keep it working with the latest game versions. Every feature from the original addon is preserved, bugs are being fixed, and updates are released here.
+
+## About the original BetterCharacterPanel
+
+BetterCharacterPanel was a lightweight overhaul of the Character and Inspect panels: no extra windows, no graphs, no clutter — just the information you need, displayed right on your gear slots. All of that is kept intact in AhjCharacterPanel:
+
+- **Item level** — shown directly on every equipped slot, color-coded by quality.
+- **Enchants** — displayed next to the item, shortened to a readable name with a quality icon, and a red <span style="color:#ff0000">"No Enchant"</span> warning at max level whenever a slot should have one.
+- **Gems** — socket icons shown next to the slot, including clearly-marked empty sockets you're expected to fill.
+- **Durability** — a slim status bar on each slot that shifts from green to red as your gear wears down.
+- **Wrong-gear detection** — slots with an armor type or primary stat that doesn't match your class and spec are flagged with a red X and a desaturated icon, so you can spot a misplaced item at a glance.
+- **Inspect support** — everything above also works when inspecting other players, plus their overall item level is shown with color thresholds.
+
+No configuration required — it just works for you and for anyone you inspect.
+
+## What's new in AhjCharacterPanel
+
+This continuation keeps the original philosophy — a usable character panel without the massive bloat of useless crap — and brings it up to date with the current game version. You can use AhjCharacterPanel as a drop-in replacement for BetterCharacterPanel.
+
+## Screenshots
+
+(Place your screenshots here, e.g. `![Screenshot](https://i.imgur.com/your-screenshot.png)`)
+
+## Installation
+
+1. Download the addon and extract the folder into your **World of Warcraft/_retail_/Interface/AddOns** directory.
+2. Restart the game (or type `/reload`) and open your character panel (C).
+
+## Feedback & Support
+
+Found a bug or have a suggestion? Please leave a comment on this page or open an issue on the project's repository. Include which game version you're running and, if possible, a screenshot of the problem.
