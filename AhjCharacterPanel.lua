@@ -256,8 +256,9 @@ local function BuildOverlay(slotButton)
 	box.repair:Hide();
 
 	box.badge = slotButton:CreateTexture(nil, "OVERLAY");
-	box.badge:SetPoint("CENTER");
+	box.badge:SetPoint("CENTER", slotButton, "CENTER", 0, 0);
 	box.badge:SetAtlas("common-icon-redx");
+	box.badge:SetSize(18, 18);
 	box.badge:Hide();
 
 	box.wear = CreateFrame("StatusBar", nil, slotButton);
@@ -446,7 +447,9 @@ local function RenderSlot(box, button, unit)
 	end
 
 	local ok = true;
-	if STAT_CHECKED[slot] and not skipStat then
+	-- Only flag wrong gear when the slot actually has an item (an empty
+	-- off-hand under a two-handed weapon must not show the red X).
+	if link and STAT_CHECKED[slot] and not skipStat then
 		local want = ExpectedStat(unit);
 		if want then
 			local have = info.stats;
@@ -618,7 +621,9 @@ function addon:SetupInspect()
 end
 
 function addon:ADDON_LOADED(name)
-	if name == "Blizzard_InspectUI" then
+	if name == "AhjCharacterPanel" then
+		addon:InitStatsPanel();
+	elseif name == "Blizzard_InspectUI" then
 		addon:SetupInspect();
 	end
 end

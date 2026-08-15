@@ -12,11 +12,18 @@ local addonName, addon = ...;
 -- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY
 
 -- Account-wide stat visibility toggles (shared by every character).
-local db = AhjCharacterPanelDB or {};
-AhjCharacterPanelDB = db;
-db.stats = db.stats or {};
+-- Initialized in addon:InitDB() at our own ADDON_LOADED, when SavedVariables
+-- are reliably available (binding earlier lets the game overwrite our table).
+local db;
+
+function addon:InitDB()
+	db = AhjCharacterPanelDB or {};
+	AhjCharacterPanelDB = db;
+	db.stats = db.stats or {};
+end
 
 local function StatEnabled(key)
+	if not db then return true; end
 	return db.stats[key] ~= false;
 end
 
@@ -499,13 +506,10 @@ Refresh = function()
 end
 
 function addon:InitStatsPanel()
+	addon:InitDB();
 	Build();
 	Refresh();
 end
 
 -- Refresh on Blizzard's own stat rebuilds and on spec change.
 hooksecurefunc("PaperDollFrame_UpdateStats", Refresh);
-
--- Blizzard UI loads before this addon, so initialize directly at file load.
--- PLAYER_LOGIN / ADDON_LOADED call InitStatsPanel again as a no-op safety net.
-addon:InitStatsPanel();
