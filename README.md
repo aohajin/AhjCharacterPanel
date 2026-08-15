@@ -18,6 +18,7 @@ No configuration required — it just works for you and for anyone you inspect.
 ## Development
 
 - `AhjCharacterPanel.lua` — addon source.
+- `Locales.lua` — localization (enUS base, zhCN/zhTW overrides).
 - `AhjCharacterPanel.toc` — addon table of contents (`## Interface: 120100` for 12.1.0).
 - `description.txt` — CurseForge page description (Markdown).
 

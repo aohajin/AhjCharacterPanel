@@ -1,8 +1,9 @@
 ## Interface: 120100
 ## Title: AhjCharacterPanel
 ## Notes: Usable CharacterPanel without massive bloat of useless crap. Community-maintained continuation of BetterCharacterPanel.
-## Version: 2.6.1
+## Version: 2.7.0
 ## Author: Ahj	
 ## X-Curse-Project-ID: 1652904
 
+Locales.lua
 AhjCharacterPanel.lua
