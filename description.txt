@@ -2,7 +2,7 @@
 
 *A usable CharacterPanel without the massive bloat of useless crap — now back in active maintenance.*
 
-AhjCharacterPanel is a community-maintained continuation of **BetterCharacterPanel**. It keeps the original lightweight philosophy while adding a full character-stats panel and staying up to date with the current game version. All configuration is shared across every character on your account.
+AhjCharacterPanel is **inspired by** the classic BetterCharacterPanel. It keeps the original lightweight philosophy while adding a full character-stats panel and staying up to date with the current game version. All configuration is shared across every character on your account.
 
 ## Features
 
@@ -20,9 +20,9 @@ AhjCharacterPanel is a community-maintained continuation of **BetterCharacterPan
 - **Secret-safe** — the stats panel hides automatically under combat lockdown / restricted maps to avoid secret-value errors.
 - **Localized** — English, Simplified Chinese, Traditional Chinese.
 
-## About this version
+## About this addon
 
-This is a community-maintained continuation of the original BetterCharacterPanel (All Rights Reserved). It is a **clean-room rewrite**: no code from the original addon is used. It is developed at [github.com/aohajin/AhjCharacterPanel](https://github.com/aohajin/AhjCharacterPanel).
+This addon is **inspired by** BetterCharacterPanel (All Rights Reserved). It is a **clean-room rewrite**: no code from the original addon is used. It is developed at [github.com/aohajin/AhjCharacterPanel](https://github.com/aohajin/AhjCharacterPanel).
 
 ---
 
@@ -30,7 +30,7 @@ This is a community-maintained continuation of the original BetterCharacterPanel
 
 *可用的角色面板——没有任何臃肿无用的东西，并且已恢复积极维护。*
 
-AhjCharacterPanel 是 **BetterCharacterPanel** 的社区维护续作。它保留了原插件轻量简洁的理念，同时加入了完整的角色属性面板，并持续适配当前游戏版本。所有配置在你的账号下的**所有角色间共享**。
+AhjCharacterPanel 的灵感来自经典的 **BetterCharacterPanel**。它保留了原插件轻量简洁的理念，同时加入了完整的角色属性面板，并持续适配当前游戏版本。所有配置在你的账号下的**所有角色间共享**。
 
 ## 功能
 
@@ -48,6 +48,6 @@ AhjCharacterPanel 是 **BetterCharacterPanel** 的社区维护续作。它保留
 - **Secret 安全** —— 战斗锁定期 / 受限地图中属性面板自动隐藏，避免 secret 值报错。
 - **多语言** —— 英语、简体中文、繁体中文。
 
-## 关于本版本
+## 关于本插件
 
-这是原 BetterCharacterPanel（All Rights Reserved）的社区维护续作。本插件为 **clean-room 重写**：不含原插件的任何代码。源码见 [github.com/aohajin/AhjCharacterPanel](https://github.com/aohajin/AhjCharacterPanel)。
+本插件**受 BetterCharacterPanel（All Rights Reserved）启发**，为 **clean-room 重写**：不含原插件的任何代码。源码见 [github.com/aohajin/AhjCharacterPanel](https://github.com/aohajin/AhjCharacterPanel)。
