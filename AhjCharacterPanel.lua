@@ -599,7 +599,6 @@ watcher:RegisterEvent("PLAYER_LOGIN");
 
 function addon:PLAYER_LOGIN()
 	addon:InitStatsPanel();
-	print("|cff6600ccAhjCP|r login ok, pane=" .. tostring(CharacterStatsPane));
 end
 
 local inspectReady = false;

@@ -12,7 +12,7 @@ AhjCharacterPanel is **inspired by** the classic BetterCharacterPanel. It keeps 
   - *Attributes*: strength / agility / intellect / stamina, armor, stagger, mana regen
   - *Offense*: damage, attack power, attack speed, energy / focus / rune regen, spell power
   - *Enhancements*: crit, haste, mastery, versatility, leech, avoidance, speed, dodge, parry, block — **two-decimal percentages**
-  - *Ratings*: all combat ratings
+  - *Ratings*: all combat ratings (hover a rating for its converted percentage)
 - **Per-stat visibility** — click **Edit** (sidebar button) to enter edit mode: every entry and every category gets a checkbox, toggled on/off instantly. Choices are saved **account-wide** (all characters share the same config, no per-character settings, no settings window).
 - **Gear slots** — on each equipped slot: item level with decimal precision, enchant label with icon (and a red **No Enchant** warning at max level), gem sockets, a durability bar, and repair cost when damaged.
 - **Wrong-gear detection** — slots with an armor type or primary stat that doesn't match your class/spec are flagged with a red X and a desaturated icon.
@@ -40,7 +40,7 @@ AhjCharacterPanel 的灵感来自经典的 **BetterCharacterPanel**。它保留�
   - *属性*：力量 / 敏捷 / 智力 / 耐力、护甲、醉拳、法力回复
   - *攻击*：伤害、攻击强度、攻击速度、能量 / 集中 / 符文回复、法术强度
   - *增强*：暴击、急速、精通、全能、吸血、闪避、速度、躲闪、招架、格挡 —— **百分比精确到两位小数**
-  - *评级*：全部战斗评级
+  - *评级*：全部战斗评级（鼠标悬停显示换算百分比）
 - **逐项显隐配置** —— 点击侧边栏 **编辑** 按钮进入编辑模式：每个条目、每个分类都有复选框，即时勾选/取消。配置**全局共享**（所有角色一致，无每角色设置、无设置界面）。
 - **装备槽增强** —— 每个装备槽显示：带小数精度的装等、附魔名称与图标（满级缺附魔时显示红色**无附魔**提示）、宝石插槽、耐久条、损坏时的修理费用。
 - **错误装备检测** —— 护甲类型或主属性与职业/专精不符的装备槽会标红 X 并去饱和图标。

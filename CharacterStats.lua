@@ -9,7 +9,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_DODGE CR_PARRY
+-- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY
 
 -- Account-wide stat visibility toggles (shared by every character).
 local db = AhjCharacterPanelDB or {};
@@ -36,6 +36,19 @@ local function IlvlColor(ilvl)
 	if ilvl < 315 then return "0070dd"; end
 	if ilvl < 335 then return "a335ee"; end
 	return "ff8000";
+end
+
+-- Build a ratings entry: value = rating points, tooltip = points + converted %.
+local function RatingEntry(key, ratingConst, statKey)
+	return {
+		key = key, labelKey = key, statKey = statKey,
+		get = function() return tostring(GetCombatRating(ratingConst)); end,
+		tooltip = function()
+			local r = GetCombatRating(ratingConst);
+			local b = GetCombatRatingBonus(ratingConst);
+			return string.format("%s: %d (%s %.2f%%)", Label(key), r, Label(statKey), b);
+		end,
+	};
 end
 
 --------------------------------------------------------------
@@ -127,14 +140,15 @@ local SECTIONS = {
 	{
 		nameKey = "CS_Cat_Ratings",
 		stats = {
-			{ key = "CS_Rating_Crit", labelKey = "CS_Rating_Crit", get = function() return tostring(GetCombatRating(CR_CRIT_MELEE)); end },
-			{ key = "CS_Rating_Haste", labelKey = "CS_Rating_Haste", get = function() return tostring(GetCombatRating(CR_HASTE_MELEE)); end },
-			{ key = "CS_Rating_Versatility", labelKey = "CS_Rating_Versatility", get = function() return tostring(GetCombatRating(CR_VERSATILITY_DAMAGE_DONE)); end },
-			{ key = "CS_Rating_Mastery", labelKey = "CS_Rating_Mastery", get = function() return tostring(GetCombatRating(CR_MASTERY)); end },
-			{ key = "CS_Rating_Lifesteal", labelKey = "CS_Rating_Lifesteal", get = function() return tostring(GetCombatRating(CR_LIFESTEAL)); end },
-			{ key = "CS_Rating_Avoidance", labelKey = "CS_Rating_Avoidance", get = function() return tostring(GetCombatRating(CR_AVOIDANCE)); end },
-			{ key = "CS_Rating_Dodge", labelKey = "CS_Rating_Dodge", get = function() return tostring(GetCombatRating(CR_DODGE)); end },
-			{ key = "CS_Rating_Parry", labelKey = "CS_Rating_Parry", get = function() return tostring(GetCombatRating(CR_PARRY)); end },
+			RatingEntry("CS_Rating_Crit", CR_CRIT_MELEE, "CRIT_ABBR"),
+			RatingEntry("CS_Rating_Haste", CR_HASTE_MELEE, "HASTE_ABBR"),
+			RatingEntry("CS_Rating_Versatility", CR_VERSATILITY_DAMAGE_DONE, "VERSATILITY_ABBR"),
+			RatingEntry("CS_Rating_Mastery", CR_MASTERY, "MASTERY_ABBR"),
+			RatingEntry("CS_Rating_Lifesteal", CR_LIFESTEAL, "LIFESTEAL_ABBR"),
+			RatingEntry("CS_Rating_Avoidance", CR_AVOIDANCE, "AVOIDANCE_ABBR"),
+			RatingEntry("CS_Rating_Speed", CR_SPEED, "SPEED_ABBR"),
+			RatingEntry("CS_Rating_Dodge", CR_DODGE, "DODGE_ABBR"),
+			RatingEntry("CS_Rating_Parry", CR_PARRY, "PARRY_ABBR"),
 		},
 	},
 };
@@ -220,6 +234,16 @@ local Refresh; -- forward declaration (assigned below)
 
 local function MakeRow(parent)
 	local row = CreateFrame("Frame", nil, parent);
+	row:EnableMouse(true);
+	row:SetScript("OnEnter", function(self)
+		if self.tooltipText then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+			GameTooltip:AddLine(self.tooltipText, 1, 1, 1);
+			GameTooltip:Show();
+		end
+	end);
+	row:SetScript("OnLeave", function() GameTooltip:Hide(); end);
+
 	row.Background = row:CreateTexture(nil, "BACKGROUND");
 	row.Background:SetAllPoints(row);
 	row.Background:SetColorTexture(1, 1, 1, 0.04);
@@ -388,6 +412,7 @@ Refresh = function()
 					row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y);
 					row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y);
 					row.key = meta.key;
+					row.tooltipText = meta.tooltip and meta.tooltip() or nil;
 					row.Label:SetFontObject(_G["GameFontNormal"]);
 
 					if configMode then

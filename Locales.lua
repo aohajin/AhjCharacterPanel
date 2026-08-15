@@ -34,6 +34,7 @@ local L = {
 	CS_Rating_Mastery = "Mastery Rating",
 	CS_Rating_Lifesteal = "Leech Rating",
 	CS_Rating_Avoidance = "Avoidance Rating",
+	CS_Rating_Speed = "Speed Rating",
 	CS_Rating_Dodge = "Dodge Rating",
 	CS_Rating_Parry = "Parry Rating",
 	CS_HonorProgress = "Honor Progress",
@@ -49,6 +50,7 @@ local L = {
 	DODGE_ABBR = "Dodge",
 	PARRY_ABBR = "Parry",
 	BLOCK_ABBR = "Block",
+	SPEED_ABBR = "Speed",
 };
 
 -- Overrides per locale.
@@ -80,6 +82,7 @@ local overrides = {
 		CS_Rating_Mastery = "精通评级",
 		CS_Rating_Lifesteal = "吸血评级",
 		CS_Rating_Avoidance = "闪避评级",
+		CS_Rating_Speed = "速度评级",
 		CS_Rating_Dodge = "躲闪评级",
 		CS_Rating_Parry = "招架评级",
 		CS_HonorProgress = "荣誉进度",
@@ -95,6 +98,7 @@ local overrides = {
 		DODGE_ABBR = "躲闪",
 		PARRY_ABBR = "招架",
 		BLOCK_ABBR = "格挡",
+		SPEED_ABBR = "速度",
 	},
 	zhTW = {
 		NoEnchant = "未附魔",
@@ -123,6 +127,7 @@ local overrides = {
 		CS_Rating_Mastery = "精通評級",
 		CS_Rating_Lifesteal = "汲取評級",
 		CS_Rating_Avoidance = "閃避評級",
+		CS_Rating_Speed = "速度評級",
 		CS_Rating_Dodge = "閃躲評級",
 		CS_Rating_Parry = "招架評級",
 		CS_HonorProgress = "榮譽進度",
@@ -138,6 +143,7 @@ local overrides = {
 		DODGE_ABBR = "閃躲",
 		PARRY_ABBR = "招架",
 		BLOCK_ABBR = "格擋",
+		SPEED_ABBR = "速度",
 	},
 };
 
