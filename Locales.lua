@@ -38,6 +38,8 @@ local L = {
 	CS_Rating_Parry = "Parry Rating",
 	CS_HonorProgress = "Honor Progress",
 	CS_HonorLevel = "Honor Level",
+	CS_EditStats = "Edit",
+	CS_StatsCustomize = "Customize Stats",
 };
 
 -- Overrides per locale.
@@ -73,6 +75,8 @@ local overrides = {
 		CS_Rating_Parry = "招架评级",
 		CS_HonorProgress = "荣誉进度",
 		CS_HonorLevel = "荣誉等级",
+		CS_EditStats = "编辑",
+		CS_StatsCustomize = "自定义统计",
 	},
 	zhTW = {
 		NoEnchant = "未附魔",
@@ -105,6 +109,8 @@ local overrides = {
 		CS_Rating_Parry = "招架評級",
 		CS_HonorProgress = "榮譽進度",
 		CS_HonorLevel = "榮譽等級",
+		CS_EditStats = "編輯",
+		CS_StatsCustomize = "自訂統計",
 	},
 };
 

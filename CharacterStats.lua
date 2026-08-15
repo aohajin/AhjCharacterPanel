@@ -9,7 +9,16 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane PaperDollFrame_UpdateStats GameFontNormalSmall GameFontHighlightSmall GameFontNormalLarge AbbreviateLargeNumbers GetUnitSpeed UnitHealthMax UnitPowerMax UnitPowerType UnitStat UnitAttackPower UnitRangedAttackPower UnitDamage UnitAttackSpeed UnitSpellDamage UnitArmor GetCritChance GetHaste GetVersatilityBonus GetVersatility GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance GetCombatRating GetSpecializationRole GetShapeshiftFormID UnitHonor UnitHonorMax UnitHonorLevel GetRuneCooldown UnitPowerRegen GetCoinTextureString GetInventoryItemDurability C_TooltipInfo GetInventoryItemLink C_PaperDollInfo CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_MELEE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_DODGE CR_PARRY
+-- luacheck: globals CharacterStatsPane PaperDollFrame_UpdateStats GameFontNormalSmall GameFontHighlightSmall GameFontNormalLarge AbbreviateLargeNumbers GetUnitSpeed UnitHealthMax UnitPowerMax UnitPowerType UnitStat UnitAttackPower UnitRangedAttackPower UnitDamage UnitAttackSpeed UnitSpellDamage UnitArmor GetCritChance GetHaste GetVersatilityBonus GetVersatility GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance GetCombatRating GetSpecializationRole GetShapeshiftFormID UnitHonor UnitHonorMax UnitHonorLevel GetRuneCooldown UnitPowerRegen GetCoinTextureString GetInventoryItemDurability C_TooltipInfo GetInventoryItemLink C_PaperDollInfo CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_MELEE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_DODGE CR_PARRY AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate UIPanelCloseButton
+
+-- Account-wide stat visibility toggles (shared by every character).
+local db = AhjCharacterPanelDB or {};
+AhjCharacterPanelDB = db;
+db.stats = db.stats or {};
+
+local function StatEnabled(key)
+	return db.stats[key] ~= false;
+end
 
 local ROW_HEIGHT = 13;
 local MAX_ROWS = 48;
@@ -257,6 +266,7 @@ end
 
 local scroll, content, rows;
 local ready = false;
+local ToggleConfig; -- forward declaration (assigned below)
 
 local function MakeRow(parent)
 	local row = CreateFrame("Frame", nil, parent);
@@ -296,6 +306,13 @@ local function Build()
 		rows[i]:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -((i - 1) * ROW_HEIGHT));
 		rows[i]:SetHeight(ROW_HEIGHT);
 	end
+
+	-- Button that opens the stat visibility picker.
+	editButton = CreateFrame("Button", nil, scroll, "UIPanelButtonTemplate");
+	editButton:SetSize(60, 20);
+	editButton:SetText(AHJ_L.CS_EditStats);
+	editButton:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 4);
+	editButton:SetScript("OnClick", ToggleConfig);
 end
 
 local function Refresh()
@@ -311,7 +328,7 @@ local function Refresh()
 		row:Show();
 
 		for _, entry in ipairs(cat.entries) do
-			if not entry.show or entry.show() then
+			if (not entry.show or entry.show()) and StatEnabled(entry.nameKey) then
 				local value = entry.get();
 				if value ~= nil then
 					line = line + 1;
@@ -340,3 +357,74 @@ end
 
 -- Refresh on spec change and whenever Blizzard rebuilds the stat pane.
 hooksecurefunc("PaperDollFrame_UpdateStats", Refresh);
+
+--------------------------------------------------------------
+-- Stat visibility customization (account-wide, no per-character data)
+--------------------------------------------------------------
+
+local editButton, configWindow;
+
+local function BuildConfigWindow()
+	configWindow = CreateFrame("Frame", nil, UIParent);
+	configWindow:SetSize(270, 420);
+	configWindow:SetPoint("CENTER");
+	configWindow:SetFrameStrata("DIALOG");
+	configWindow:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 8, right = 8, top = 8, bottom = 8 } });
+	configWindow:SetMovable(true);
+	configWindow:EnableMouse(true);
+	configWindow:RegisterForDrag("LeftButton");
+	configWindow:SetScript("OnDragStart", configWindow.StartMoving);
+	configWindow:SetScript("OnDragStop", configWindow.StopMovingOrSizing);
+	configWindow:EnableKeyboard(true);
+	configWindow:SetPropagateKeyboardInput(true);
+	configWindow:SetScript("OnKeyDown", function(self, key)
+		if key == "ESCAPE" then self:Hide(); end
+	end);
+
+	local title = configWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge");
+	title:SetPoint("TOP", configWindow, "TOP", 0, -10);
+	title:SetText(AHJ_L.CS_StatsCustomize);
+
+	local close = CreateFrame("Button", nil, configWindow, "UIPanelCloseButton");
+	close:SetPoint("TOPRIGHT", configWindow, "TOPRIGHT", -4, -4);
+	close:SetScript("OnClick", function() configWindow:Hide(); end);
+
+	local list = CreateFrame("ScrollFrame", nil, configWindow);
+	list:SetPoint("TOPLEFT", configWindow, "TOPLEFT", 12, -34);
+	list:SetPoint("BOTTOMRIGHT", configWindow, "BOTTOMRIGHT", -12, 12);
+	list:SetScript("OnMouseWheel", function(self, delta)
+		local min, max = self:GetVerticalScrollRange();
+		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 16)));
+	end);
+
+	local content = CreateFrame("Frame", nil, list);
+	list:SetScrollChild(content);
+
+	local y = 0;
+	for _, cat in ipairs(CATEGORIES) do
+		local heading = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
+		heading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -y);
+		heading:SetText(Label(cat.nameKey));
+		y = y + 18;
+
+		for _, entry in ipairs(cat.entries) do
+			local box = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate");
+			box:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -y);
+			box:SetSize(22, 22);
+			box:SetText(Label(entry.nameKey));
+			box:SetWidth(240);
+			box:SetChecked(StatEnabled(entry.nameKey));
+			box:SetScript("OnClick", function(self)
+				db.stats[entry.nameKey] = self:GetChecked() and true or false;
+				Refresh();
+			end);
+			y = y + 22;
+		end
+	end
+	content:SetSize(240, y);
+end
+
+ToggleConfig = function()
+	if not configWindow then BuildConfigWindow(); end
+	configWindow:SetShown(not configWindow:IsShown());
+end
