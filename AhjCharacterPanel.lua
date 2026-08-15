@@ -15,7 +15,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals InspectFrame InspectPaperDollItemsFrame CharacterFrame C_PaperDollInfo C_TooltipInfo TooltipUtil C_Item C_Map C_SpecializationInfo InspectFrameTab3 GetInspectSpecialization GetSpecialization GetItemInfoInstant GetDetailedItemLevelInfo GetItemQualityColor GetInventoryItemQuality GetInventoryItemDurability GetInventoryItemLink GetExpansionForLevel UnitClassBase UnitIsUnit UnitLevel GetLocale GameFontHighlightOutline GameFontHighlightOutline22 GameFontNormalSmall GameFontHighlightSmall GetMaxLevelForPlayerExpansion GetMaxPlayerLevel IsLevelAtEffectiveMaxLevel
+-- luacheck: globals InspectFrame InspectPaperDollItemsFrame CharacterFrame C_PaperDollInfo C_TooltipInfo TooltipUtil C_Item C_Map C_SpecializationInfo InspectFrameTab3 GetInspectSpecialization GetSpecialization GetItemInfoInstant GetDetailedItemLevelInfo GetItemQualityColor GetInventoryItemQuality GetInventoryItemDurability GetInventoryItemLink GetExpansionForLevel UnitClassBase UnitIsUnit UnitLevel GetLocale GameFontHighlightOutline GameFontHighlightOutline22 GameFontNormalSmall GameFontHighlightSmall GetMaxLevelForPlayerExpansion GetMaxPlayerLevel IsLevelAtEffectiveMaxLevel GetCoinTextureString
 
 local print = function(...)
 	local parts = {};
@@ -251,6 +251,10 @@ local function BuildOverlay(slotButton)
 	box.enchant = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline");
 	box.enchant:SetTextColor(0, 1, 0, 1);
 
+	box.repair = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
+	box.repair:SetTextColor(1, 0.82, 0, 1);
+	box.repair:Hide();
+
 	box.badge = slotButton:CreateTexture(nil, "OVERLAY");
 	box.badge:SetPoint("CENTER");
 	box.badge:SetAtlas("common-icon-redx");
@@ -286,6 +290,7 @@ local function AnchorOverlay(box, slotButton, side)
 		box:SetPoint("BOTTOMLEFT", slotButton, "BOTTOMRIGHT");
 		box.ilvl:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 10, 2);
 		box.enchant:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -7);
+		box.repair:SetPoint("TOPLEFT", box.enchant, "BOTTOMLEFT", 0, -2);
 		box.wear:SetSize(1.2, 0);
 		box.wear:SetOrientation("VERTICAL");
 		box.wear:SetPoint("TOPLEFT", slotButton, "TOPLEFT", -6, 0);
@@ -296,6 +301,7 @@ local function AnchorOverlay(box, slotButton, side)
 		box:SetPoint("BOTTOMRIGHT", slotButton, "BOTTOMLEFT");
 		box.ilvl:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -10, 2);
 		box.enchant:SetPoint("TOPRIGHT", box, "TOPRIGHT", -10, -7);
+		box.repair:SetPoint("TOPRIGHT", box.enchant, "BOTTOMRIGHT", 0, -2);
 		box.wear:SetSize(1.2, 0);
 		box.wear:SetOrientation("VERTICAL");
 		box.wear:SetPoint("TOPRIGHT", slotButton, "TOPRIGHT", 4, 0);
@@ -305,6 +311,7 @@ local function AnchorOverlay(box, slotButton, side)
 		box:SetPoint("BOTTOMLEFT", slotButton, "BOTTOMLEFT", -100, 0);
 		box:SetPoint("TOPRIGHT", slotButton, "TOPRIGHT", 0, -100);
 		box.ilvl:SetPoint("BOTTOM", slotButton, "TOP", 0, 7);
+		box.repair:SetPoint("TOP", box.ilvl, "BOTTOM", 0, -2);
 		box.wear:SetSize(40, 2);
 		box.wear:SetOrientation("HORIZONTAL");
 		box.wear:SetPoint("BOTTOMLEFT", slotButton, "BOTTOMLEFT", 0, -2);
@@ -370,10 +377,15 @@ local function RenderSlot(box, button, unit)
 	local slot = button:GetID();
 	local link = GetInventoryItemLink(unit, slot);
 
-	-- Item level, colored by quality.
+	-- Item level, colored by quality (keep decimal precision).
 	local levelText = "";
 	if link then
 		local ilvl = ItemLevelOf(link);
+		if ilvl % 1 == 0 then
+			ilvl = string.format("%d", ilvl);
+		else
+			ilvl = string.format("%.1f", ilvl);
+		end
 		local quality = SlotQualityOf(unit, slot);
 		if quality then
 			local hex = select(4, QualityColorOf(quality));
@@ -457,15 +469,24 @@ local function RenderSlot(box, button, unit)
 		button.icon:SetDesaturated(true);
 	end
 
-	-- Durability bar (player only).
+	-- Durability bar (player only) + repair cost.
 	local current, max = DurabilityOf(slot);
 	local ratio = current and (current / max);
 	if UnitIsUnit("player", unit) and ratio and ratio < 1 then
 		box.wear:SetValue(ratio);
 		box.wear:SetStatusBarColor(WearColor(ratio));
 		box.wear:Show();
+		local data = C_TooltipInfo.GetInventoryItem(unit, slot);
+		local cost = data and data.repairCost;
+		if cost and cost > 0 then
+			box.repair:SetText(GetCoinTextureString(cost));
+			box.repair:Show();
+		else
+			box.repair:Hide();
+		end
 	else
 		box.wear:Hide();
+		box.repair:Hide();
 	end
 end
 
@@ -576,6 +597,10 @@ watcher:RegisterEvent("UNIT_INVENTORY_CHANGED");
 watcher:RegisterEvent("ITEM_DATA_LOAD_RESULT");
 
 function addon:ADDON_LOADED(name)
+	if name == "Blizzard_UIPanels_Game" then
+		addon:InitStatsPanel();
+		return;
+	end
 	if name ~= "Blizzard_InspectUI" then return; end
 	RelocateTalentButton(InspectPaperDollItemsFrame.InspectTalents);
 	hooksecurefunc("InspectPaperDollItemSlotButton_Update", function(button)
