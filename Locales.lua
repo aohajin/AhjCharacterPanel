@@ -40,6 +40,15 @@ local L = {
 	CS_HonorLevel = "Honor Level",
 	CS_EditStats = "Edit",
 	CS_StatsCustomize = "Customize Stats",
+	CS_Done = "Done",
+	HASTE_ABBR = "Haste",
+	MASTERY_ABBR = "Mastery",
+	VERSATILITY_ABBR = "Versatility",
+	LIFESTEAL_ABBR = "Leech",
+	AVOIDANCE_ABBR = "Avoidance",
+	DODGE_ABBR = "Dodge",
+	PARRY_ABBR = "Parry",
+	BLOCK_ABBR = "Block",
 };
 
 -- Overrides per locale.
@@ -77,6 +86,15 @@ local overrides = {
 		CS_HonorLevel = "荣誉等级",
 		CS_EditStats = "编辑",
 		CS_StatsCustomize = "自定义统计",
+		CS_Done = "完成",
+		HASTE_ABBR = "急速",
+		MASTERY_ABBR = "精通",
+		VERSATILITY_ABBR = "全能",
+		LIFESTEAL_ABBR = "吸血",
+		AVOIDANCE_ABBR = "闪避",
+		DODGE_ABBR = "躲闪",
+		PARRY_ABBR = "招架",
+		BLOCK_ABBR = "格挡",
 	},
 	zhTW = {
 		NoEnchant = "未附魔",
@@ -111,6 +129,15 @@ local overrides = {
 		CS_HonorLevel = "榮譽等級",
 		CS_EditStats = "編輯",
 		CS_StatsCustomize = "自訂統計",
+		CS_Done = "完成",
+		HASTE_ABBR = "加速",
+		MASTERY_ABBR = "精通",
+		VERSATILITY_ABBR = "臨機應變",
+		LIFESTEAL_ABBR = "汲取",
+		AVOIDANCE_ABBR = "閃避",
+		DODGE_ABBR = "閃躲",
+		PARRY_ABBR = "招架",
+		BLOCK_ABBR = "格擋",
 	},
 };
 

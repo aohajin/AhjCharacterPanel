@@ -479,7 +479,7 @@ local function RenderSlot(box, button, unit)
 		local data = C_TooltipInfo.GetInventoryItem(unit, slot);
 		local cost = data and data.repairCost;
 		if cost and cost > 0 then
-			box.repair:SetText(GetCoinTextureString(cost));
+			box.repair:SetText((GetCoinTextureString and GetCoinTextureString(cost)) or tostring(cost));
 			box.repair:Show();
 		else
 			box.repair:Hide();
@@ -595,13 +595,18 @@ watcher:RegisterEvent("ADDON_LOADED");
 watcher:RegisterEvent("SOCKET_INFO_UPDATE");
 watcher:RegisterEvent("UNIT_INVENTORY_CHANGED");
 watcher:RegisterEvent("ITEM_DATA_LOAD_RESULT");
+watcher:RegisterEvent("PLAYER_LOGIN");
 
-function addon:ADDON_LOADED(name)
-	if name == "Blizzard_UIPanels_Game" then
-		addon:InitStatsPanel();
-		return;
-	end
-	if name ~= "Blizzard_InspectUI" then return; end
+function addon:PLAYER_LOGIN()
+	addon:InitStatsPanel();
+	print("|cff6600ccAhjCP|r login ok, pane=" .. tostring(CharacterStatsPane));
+end
+
+local inspectReady = false;
+function addon:SetupInspect()
+	if inspectReady then return; end
+	if not InspectPaperDollItemsFrame then return; end -- InspectUI not loaded yet; retried on ADDON_LOADED
+	inspectReady = true;
 	RelocateTalentButton(InspectPaperDollItemsFrame.InspectTalents);
 	hooksecurefunc("InspectPaperDollItemSlotButton_Update", function(button)
 		RefreshSlot(button, InspectFrame.unit);
@@ -611,6 +616,12 @@ function addon:ADDON_LOADED(name)
 		EnsureBadge();
 		RenderBadge(InspectFrame.unit);
 	end);
+end
+
+function addon:ADDON_LOADED(name)
+	if name == "Blizzard_InspectUI" then
+		addon:SetupInspect();
+	end
 end
 
 function addon:SOCKET_INFO_UPDATE()
@@ -632,3 +643,7 @@ end
 hooksecurefunc("PaperDollItemSlotButton_Update", function(button)
 	RefreshSlot(button, "player");
 end);
+
+-- Blizzard UI addons load before third-party addons, so hook directly at file
+-- load time instead of waiting for ADDON_LOADED (which we would have missed).
+addon:SetupInspect();

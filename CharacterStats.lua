@@ -1,15 +1,15 @@
 -- CharacterStats.lua — enhanced character stats list for AhjCharacterPanel.
--- Clean-room implementation: feature reference only (inspired by DCS's feature set);
--- DCS is All Rights Reserved, so no code is copied from it. All data comes from
--- public Blizzard APIs and localized global strings.
---
--- Replaces the default CharacterStatsPane with a scrollable, spec-filtered list:
---   General / Attributes / Offense / Enhancements / Defense / Ratings / Honor
--- No configuration UI: one fixed, sensible layout for every character.
+-- DCS-style: driven by Blizzard's public PAPERDOLL_STATINFO table plus a few
+-- custom rows (durability, repair cost, ratings, honor) written against
+-- verified 12.1 APIs. Interaction mirrors DCS: a lock button on the sidebar
+-- toggles an in-panel edit mode with per-row checkboxes (no separate window),
+-- and rows are hidden while stat values would be secret (combat / restricted
+-- maps) to avoid "attempt to compare secret value" errors.
+-- Clean-room implementation; no DCS source is copied (DCS is All Rights Reserved).
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane PaperDollFrame_UpdateStats GameFontNormalSmall GameFontHighlightSmall GameFontNormalLarge AbbreviateLargeNumbers GetUnitSpeed UnitHealthMax UnitPowerMax UnitPowerType UnitStat UnitAttackPower UnitRangedAttackPower UnitDamage UnitAttackSpeed UnitSpellDamage UnitArmor GetCritChance GetHaste GetVersatilityBonus GetVersatility GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance GetCombatRating GetSpecializationRole GetShapeshiftFormID UnitHonor UnitHonorMax UnitHonorLevel GetRuneCooldown UnitPowerRegen GetCoinTextureString GetInventoryItemDurability C_TooltipInfo GetInventoryItemLink C_PaperDollInfo CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_MELEE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_DODGE CR_PARRY AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate UIPanelCloseButton
+-- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_DODGE CR_PARRY
 
 -- Account-wide stat visibility toggles (shared by every character).
 local db = AhjCharacterPanelDB or {};
@@ -20,261 +20,224 @@ local function StatEnabled(key)
 	return db.stats[key] ~= false;
 end
 
-local ROW_HEIGHT = 13;
-local MAX_ROWS = 48;
-
--- Localized category names (in AHJ_L via Locales.lua).
--- Entry names: prefer Blizzard global strings, fall back to AHJ_L, then raw key.
 local function Label(key)
 	return _G[key] or AHJ_L[key] or key;
 end
 
 local function Abbr(value)
-	if AbbreviateLargeNumbers then
-		return AbbreviateLargeNumbers(value);
-	end
+	if AbbreviateLargeNumbers then return AbbreviateLargeNumbers(value); end
 	return tostring(value);
 end
 
-local function Pct(v)
-	return string.format("%.2f%%", v or 0);
-end
-
-local function Num(v)
-	return string.format("%d", v or 0);
-end
-
-local function One(v)
-	return string.format("%.1f", v or 0);
-end
-
--- Convenience: read a tooltip's repair cost for the whole inventory.
-local function InventoryRepairCost()
-	local total = 0;
-	for i = 1, 17 do
-		local link = GetInventoryItemLink("player", i);
-		if link then
-			local data = C_TooltipInfo.GetInventoryItem("player", i);
-			if data and data.repairCost then
-				total = total + data.repairCost;
-			end
-		end
-	end
-	return total;
-end
-
--- Average durability across equipped items.
-local function AverageDurability()
-	local sum, count = 0, 0;
-	for i = 1, 17 do
-		local cur, max = GetInventoryItemDurability(i);
-		if cur and max and max > 0 then
-			sum = sum + cur / max;
-			count = count + 1;
-		end
-	end
-	if count == 0 then return 100; end
-	return sum / count * 100;
-end
-
--- Movement speed percentage (base run speed is 7 yds/s).
-local function MoveSpeed()
-	local speed = GetUnitSpeed("player");
-	return speed / 7 * 100;
-end
-
--- Global cooldown estimate from haste (Druid cat form is 1.0s).
-local function GlobalCooldown()
-	local base = 1.5;
-	if UnitClassBase("player") == "DRUID" and GetShapeshiftFormID and GetShapeshiftFormID() == 1 then
-		base = 1.0;
-	end
-	return base / (1 + GetHaste() / 100);
-end
-
--- Off-hand weapon DPS.
-local function WeaponDps()
-	local min, max = UnitDamage("player");
-	local speed = UnitAttackSpeed("player");
-	if not min or not max or not speed or speed == 0 then return 0; end
-	return (min + max) / 2 / speed;
-end
-
--- Ready runes for Death Knights.
-local function ReadyRunes()
-	local ready = 0;
-	for i = 0, 5 do
-		local _, _, isUsable = GetRuneCooldown(i);
-		if isUsable then ready = ready + 1; end
-	end
-	return string.format("%d/6", ready);
-end
-
--- Spec filters.
-local function IsTank()
-	local spec = GetSpecialization();
-	return spec and GetSpecializationRole(spec) == "TANK";
-end
-
-local function ClassName()
-	return UnitClassBase("player");
-end
-
-local function IsDruidCat()
-	return ClassName() == "DRUID" and GetShapeshiftFormID and GetShapeshiftFormID() == 1;
-end
-
--- Primary stat id of the current specialization (1=STR 2=AGI 3=INT).
-local SPEC_PRIMARY_STAT = {
-	-- Plate
-	[71] = 1, [72] = 1, [73] = 1,
-	[65] = 3, [66] = 1, [70] = 1,
-	[250] = 1, [251] = 1, [252] = 1,
-	-- Mail
-	[253] = 2, [254] = 2, [255] = 2,
-	[262] = 3, [263] = 2, [264] = 3,
-	[1467] = 3, [1468] = 3, [1473] = 3,
-	-- Leather
-	[577] = 2, [581] = 2, [1480] = 3,
-	[102] = 3, [103] = 2, [104] = 2, [105] = 3,
-	[268] = 2, [269] = 2, [270] = 3,
-	[259] = 2, [260] = 2, [261] = 2,
-	-- Cloth
-	[62] = 3, [63] = 3, [64] = 3,
-	[256] = 3, [257] = 3, [258] = 3,
-	[265] = 3, [266] = 3, [267] = 3,
-};
-
-local function primaryStat()
-	local spec = GetSpecialization();
-	return spec and SPEC_PRIMARY_STAT[spec];
+-- Average-ilvl color thresholds (same scheme as the inspect badge: 335/20).
+local function IlvlColor(ilvl)
+	if ilvl < 275 then return "fafafa"; end
+	if ilvl < 295 then return "1eff00"; end
+	if ilvl < 315 then return "0070dd"; end
+	if ilvl < 335 then return "a335ee"; end
+	return "ff8000";
 end
 
 --------------------------------------------------------------
--- Stat list definition
+-- Sections. Entries are PAPERDOLL_STATINFO statKeys, or custom rows
+-- carrying { labelKey, get, numeric?, show? }.
+-- Filters: primary / tank / healer / physical / caster / cls / shield / zero.
 --------------------------------------------------------------
 
--- Each entry: { nameKey, get = fn() -> string|nil, show = fn() -> bool|nil }
-local CATEGORIES = {
+local SECTIONS = {
 	{
 		nameKey = "CS_Cat_General",
-		entries = {
-			{ nameKey = "CS_AvgIlvl", get = function() return One(C_PaperDollInfo.GetAverageItemLevel("player")); end },
-			{ nameKey = "CS_Health", get = function() return Abbr(UnitHealthMax("player")); end },
-			{ nameKey = "CS_Power", get = function()
-				local pt = UnitPowerType("player");
-				if pt == Enum.PowerType.Mana then
-					return Abbr(UnitPowerMax("player", Enum.PowerType.Mana));
-				end
-				return Abbr(UnitPowerMax("player", pt));
+		stats = {
+				{ key = "ITEMLEVEL", big = true, custom = function(row)
+				local avg, equipped = GetAverageItemLevel();
+				local min = C_PaperDollInfo.GetMinItemLevel();
+				equipped = math.max(min or 0, equipped);
+				row.Label:SetText("");
+				row.Value:SetText(string.format("|cff%s%.2f / %.2f|r", IlvlColor(equipped), equipped, avg));
+				row.numericValue = equipped;
+				row:Show();
 			end },
-			{ nameKey = "CS_MoveSpeed", get = function() return string.format("%.0f%%", MoveSpeed()); end },
-			{ nameKey = "CS_AvgDurability", get = function() return string.format("%.0f%%", AverageDurability()); end },
-			{ nameKey = "CS_RepairCost", get = function() return GetCoinTextureString(InventoryRepairCost()); end },
+			{ key = "HEALTH" },
+			{ key = "POWER" },
+			{ key = "ALTERNATEMANA" },
+			{ key = "MOVESPEED" },
+			{ key = "CS_AvgDurability", labelKey = "CS_AvgDurability", get = function()
+				local sum, count = 0, 0;
+				for i = 1, 17 do
+					local cur, max = GetInventoryItemDurability(i);
+					if cur and max and max > 0 then
+						sum = sum + cur / max;
+						count = count + 1;
+					end
+				end
+				return count > 0 and string.format("%.0f%%", sum / count * 100) or "--";
+			end },
+			{ key = "CS_RepairCost", labelKey = "CS_RepairCost", get = function()
+				local total = 0;
+				for i = 1, 17 do
+					local link = GetInventoryItemLink("player", i);
+					if link then
+						local data = C_TooltipInfo.GetInventoryItem("player", i);
+						if data and data.repairCost then total = total + data.repairCost; end
+					end
+				end
+				return (GetCoinTextureString and GetCoinTextureString(total)) or tostring(total);
+			end },
 		},
 	},
 	{
 		nameKey = "CS_Cat_Attributes",
-		entries = {
-			{ nameKey = "STRENGTH", get = function() return Num(UnitStat("player", 1)); end,
-			  show = function() return primaryStat() == 1 or IsTank(); end },
-			{ nameKey = "AGILITY", get = function() return Num(UnitStat("player", 2)); end,
-			  show = function() return primaryStat() == 2 or IsTank(); end },
-			{ nameKey = "INTELLECT", get = function() return Num(UnitStat("player", 3)); end,
-			  show = function() return primaryStat() == 3; end },
-			{ nameKey = "STAMINA", get = function() return Num(UnitStat("player", 4)); end },
+		stats = {
+			{ key = "STRENGTH", primary = 1 },
+			{ key = "AGILITY", primary = 2 },
+			{ key = "INTELLECT", primary = 3 },
+			{ key = "STAMINA" },
+			{ key = "ARMOR" },
+			{ key = "STAGGER", tank = true, zero = true },
+			{ key = "MANAREGEN", healer = true, zero = true },
 		},
 	},
 	{
 		nameKey = "CS_Cat_Offense",
-		entries = {
-			{ nameKey = "CS_AttackPower", get = function()
-				local ap = UnitAttackPower("player");
-				if not ap or ap == 0 then ap = UnitRangedAttackPower("player"); end
-				return Num(ap);
-			end, show = function() return primaryStat() ~= 3; end },
-			{ nameKey = "CS_WeaponDps", get = function() return One(WeaponDps()); end,
-			  show = function() return primaryStat() ~= 3; end },
-			{ nameKey = "CS_SpellPower", get = function()
-				local _, bonus = UnitSpellDamage("player");
-				return Num(bonus);
-			end, show = function() return primaryStat() == 3 or primaryStat() == 2; end },
-			{ nameKey = "CS_ManaRegen", get = function()
-				local regen = UnitPowerRegen and UnitPowerRegen("player") or 0;
-				return string.format("%.1f/s", regen or 0);
-			end, show = function() return primaryStat() == 3; end },
-			{ nameKey = "CS_GlobalCooldown", get = function() return string.format("%.2f sec", GlobalCooldown()); end },
-			{ nameKey = "CS_RuneRegen", get = ReadyRunes, show = function() return ClassName() == "DEATHKNIGHT"; end },
+		stats = {
+			{ key = "ATTACK_DAMAGE", physical = true },
+			{ key = "ATTACK_AP", physical = true },
+			{ key = "ATTACK_ATTACKSPEED", physical = true },
+			{ key = "ENERGY_REGEN", cls = "ROGUE" },
+			{ key = "FOCUS_REGEN", cls = "HUNTER" },
+			{ key = "RUNE_REGEN", cls = "DEATHKNIGHT" },
+			{ key = "SPELLPOWER", caster = true },
 		},
 	},
 	{
 		nameKey = "CS_Cat_Enhancements",
-		entries = {
-			{ nameKey = "CRIT_ABBR", get = function() return Pct(GetCritChance()); end },
-			{ nameKey = "HASTE_ABBR", get = function() return Pct(GetHaste()); end },
-			{ nameKey = "VERSATILITY_ABBR", get = function() return Pct((GetVersatilityBonus and GetVersatilityBonus()) or (GetVersatility and GetVersatility()) or 0); end },
-			{ nameKey = "MASTERY_ABBR", get = function() return Pct(GetMasteryEffect()); end },
-			{ nameKey = "LIFESTEAL_ABBR", get = function() return Pct(GetLifesteal()); end },
-			{ nameKey = "AVOIDANCE_ABBR", get = function() return Pct(GetAvoidance()); end },
-		},
-	},
-	{
-		nameKey = "CS_Cat_Defense",
-		entries = {
-			{ nameKey = "ARMOR", get = function() return Num(UnitArmor("player")); end },
-			{ nameKey = "DODGE_ABBR", get = function() return Pct(GetDodgeChance()); end,
-			  show = function() return IsTank() or ClassName() == "ROGUE" or ClassName() == "HUNTER"; end },
-			{ nameKey = "PARRY_ABBR", get = function() return Pct(GetParryChance()); end,
-			  show = function() return IsTank(); end },
-			{ nameKey = "BLOCK_ABBR", get = function() return Pct(GetBlockChance()); end,
-			  show = function() return C_PaperDollInfo.OffhandHasShield and C_PaperDollInfo.OffhandHasShield(); end },
+		stats = {
+			{ key = "CRITCHANCE", zero = true },
+			{ key = "HASTE", zero = true },
+			{ key = "MASTERY", zero = true },
+			{ key = "VERSATILITY", zero = true },
+			{ key = "LIFESTEAL", zero = true },
+			{ key = "AVOIDANCE", zero = true },
+			{ key = "SPEED", zero = true },
+			{ key = "DODGE", tank = true, zero = true },
+			{ key = "PARRY", tank = true, zero = true },
+			{ key = "BLOCK", shield = true, zero = true },
 		},
 	},
 	{
 		nameKey = "CS_Cat_Ratings",
-		entries = {
-			{ nameKey = "CS_Rating_Crit", get = function() return Num(GetCombatRating(CR_CRIT_MELEE)); end },
-			{ nameKey = "CS_Rating_Haste", get = function() return Num(GetCombatRating(CR_HASTE_MELEE)); end },
-			{ nameKey = "CS_Rating_Versatility", get = function() return Num(GetCombatRating(CR_VERSATILITY_MELEE)); end },
-			{ nameKey = "CS_Rating_Mastery", get = function() return Num(GetCombatRating(CR_MASTERY)); end },
-			{ nameKey = "CS_Rating_Lifesteal", get = function() return Num(GetCombatRating(CR_LIFESTEAL)); end },
-			{ nameKey = "CS_Rating_Avoidance", get = function() return Num(GetCombatRating(CR_AVOIDANCE)); end },
-			{ nameKey = "CS_Rating_Dodge", get = function() return Num(GetCombatRating(CR_DODGE)); end },
-			{ nameKey = "CS_Rating_Parry", get = function() return Num(GetCombatRating(CR_PARRY)); end },
-		},
-	},
-	{
-		nameKey = "CS_Cat_Honor",
-		entries = {
-			{ nameKey = "CS_HonorProgress", get = function()
-				return string.format("%s / %s", Abbr(UnitHonor("player")), Abbr(UnitHonorMax("player")));
-			end, show = function() local lvl = UnitHonorLevel("player"); return lvl and lvl >= 1; end },
-			{ nameKey = "CS_HonorLevel", get = function() return Num(UnitHonorLevel("player")); end,
-			  show = function() local lvl = UnitHonorLevel("player"); return lvl and lvl >= 1; end },
+		stats = {
+			{ key = "CS_Rating_Crit", labelKey = "CS_Rating_Crit", get = function() return tostring(GetCombatRating(CR_CRIT_MELEE)); end },
+			{ key = "CS_Rating_Haste", labelKey = "CS_Rating_Haste", get = function() return tostring(GetCombatRating(CR_HASTE_MELEE)); end },
+			{ key = "CS_Rating_Versatility", labelKey = "CS_Rating_Versatility", get = function() return tostring(GetCombatRating(CR_VERSATILITY_DAMAGE_DONE)); end },
+			{ key = "CS_Rating_Mastery", labelKey = "CS_Rating_Mastery", get = function() return tostring(GetCombatRating(CR_MASTERY)); end },
+			{ key = "CS_Rating_Lifesteal", labelKey = "CS_Rating_Lifesteal", get = function() return tostring(GetCombatRating(CR_LIFESTEAL)); end },
+			{ key = "CS_Rating_Avoidance", labelKey = "CS_Rating_Avoidance", get = function() return tostring(GetCombatRating(CR_AVOIDANCE)); end },
+			{ key = "CS_Rating_Dodge", labelKey = "CS_Rating_Dodge", get = function() return tostring(GetCombatRating(CR_DODGE)); end },
+			{ key = "CS_Rating_Parry", labelKey = "CS_Rating_Parry", get = function() return tostring(GetCombatRating(CR_PARRY)); end },
 		},
 	},
 };
 
-local function primaryStat()
-	local spec = GetSpecialization();
-	return spec and SPEC_PRIMARY_STAT[spec];
+local nameCache = {};
+
+local function SpecInfo()
+	local spec = C_SpecializationInfo.GetSpecialization();
+	if not spec then return nil, nil; end
+	local role = GetSpecializationRoleEnum(spec);
+	local pstat = select(6, C_SpecializationInfo.GetSpecializationInfo(spec, false, false, nil, UnitSex("player")));
+	return role, pstat;
 end
+
+local function ShouldShow(meta)
+	local role, pstat = SpecInfo();
+	local cls = UnitClassBase("player");
+	if meta.primary and pstat ~= meta.primary then return false; end
+	if meta.tank and role ~= Enum.LFGRole.Tank then return false; end
+	if meta.healer and role ~= Enum.LFGRole.Healer then return false; end
+	if meta.physical and pstat == 3 then return false; end
+	if meta.caster and pstat ~= 3 then return false; end
+	if meta.cls and cls ~= meta.cls then return false; end
+	if meta.shield then
+		local has = C_PaperDollInfo.OffhandHasShield;
+		if not has or not has() then return false; end
+	end
+	if meta.show and not meta.show() then return false; end
+	return true;
+end
+
+-- Stat values become secret under combat lockdown / restricted maps; comparing
+-- them (numericValue == 0 etc.) would error, so we hide the whole panel then.
+local function HasSecrets()
+	if InCombatLockdown("player") then return true; end
+	for i = 1, 4 do
+		local _, effective, pos, neg = UnitStat("player", i);
+		if issecretvalue(effective) or issecretvalue(pos) or issecretvalue(neg) then
+			return true;
+		end
+	end
+	return false;
+end
+
+--------------------------------------------------------------
+-- Two-decimal enhancement stats (mirrors DCS's DCSDecimals approach).
+-- We override Blizzard's PaperDollFrame_Set* globals so the rows render
+-- percentages like 25.30% instead of 26%. Blizzard's own pane is hidden, so
+-- this only affects our list.
+--------------------------------------------------------------
+
+local function DecimalPctSetter(getter, labelKey)
+	return function(statFrame, unit)
+		if HasSecrets() then statFrame:Hide(); return; end
+		local value = getter();
+		PaperDollFrame_SetLabelAndText(statFrame, Label(labelKey), string.format("%.2f%%", value), false, value);
+		statFrame:Show();
+	end
+end
+
+PaperDollFrame_SetCritChance = DecimalPctSetter(GetCritChance, "CRIT_ABBR");
+PaperDollFrame_SetHaste = DecimalPctSetter(GetHaste, "HASTE_ABBR");
+PaperDollFrame_SetVersatility = DecimalPctSetter(function() return GetVersatilityBonus(CR_VERSATILITY_DAMAGE_DONE); end, "VERSATILITY_ABBR");
+PaperDollFrame_SetMastery = DecimalPctSetter(GetMasteryEffect, "MASTERY_ABBR");
+PaperDollFrame_SetLifesteal = DecimalPctSetter(GetLifesteal, "LIFESTEAL_ABBR");
+PaperDollFrame_SetAvoidance = DecimalPctSetter(GetAvoidance, "AVOIDANCE_ABBR");
+PaperDollFrame_SetDodge = DecimalPctSetter(GetDodgeChance, "DODGE_ABBR");
+PaperDollFrame_SetParry = DecimalPctSetter(GetParryChance, "PARRY_ABBR");
+PaperDollFrame_SetBlock = DecimalPctSetter(GetBlockChance, "BLOCK_ABBR");
 
 --------------------------------------------------------------
 -- UI
 --------------------------------------------------------------
 
+local COLUMN_WIDTH = 191;
+local MAX_ROWS = 80;
+
 local scroll, content, rows;
 local ready = false;
-local ToggleConfig; -- forward declaration (assigned below)
+local editButton;
+local configMode = false;
+local Refresh; -- forward declaration (assigned below)
 
 local function MakeRow(parent)
 	local row = CreateFrame("Frame", nil, parent);
-	row:SetSize(1, ROW_HEIGHT);
-	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall");
-	row.name:SetPoint("LEFT", row, "LEFT", 6, 0);
-	row.value = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall");
-	row.value:SetPoint("RIGHT", row, "RIGHT", -6, 0);
+	row.Background = row:CreateTexture(nil, "BACKGROUND");
+	row.Background:SetAllPoints(row);
+	row.Background:SetColorTexture(1, 1, 1, 0.04);
+	row.Background:Hide();
+
+	row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate");
+	row.check:SetSize(14, 14);
+	row.check:SetPoint("LEFT", row, "LEFT", 2, 0);
+	row.check:Hide();
+	row.check:SetScript("OnClick", function(self)
+		db.stats[row.key] = self:GetChecked() and true or false;
+		Refresh();
+	end);
+
+	row.Label = row:CreateFontString(nil, "OVERLAY", "GameFontNormal");
+	row.Label:SetPoint("LEFT", row, "LEFT", 6, 0);
+	row.Value = row:CreateFontString(nil, "OVERLAY", "GameFontNormal");
+	row.Value:SetPoint("RIGHT", row, "RIGHT", -6, 0);
 	return row;
 end
 
@@ -283,71 +246,231 @@ local function Build()
 	if ready or not pane then return; end
 	ready = true;
 
-	-- Hide the default pane but keep it as an anchor.
 	pane:HookScript("OnShow", pane.Hide);
 
-	scroll = CreateFrame("ScrollFrame", nil, pane:GetParent());
-	scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", -4, 0);
-	scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -4, 0);
-	scroll:SetScript("OnMouseWheel", function(self, delta)
-		local min, max = self:GetVerticalScrollRange();
-		local val = self:GetVerticalScroll() - delta * 16;
-		self:SetVerticalScroll(math.max(0, math.min(max, val)));
+	local host = CharacterFrameInsetRight or pane:GetParent();
+	scroll = CreateFrame("ScrollFrame", nil, host, "UIPanelScrollFrameTemplate");
+	scroll:ClearAllPoints();
+	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 5, -6);
+	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 3);
+	-- Mouse wheel: compute the scroll range from content vs viewport height
+	-- (GetVerticalScrollRange returns max=nil in 12.1, so we can't rely on it).
+	local function OnWheel(self, delta)
+		local contentH = content:GetHeight();
+		local viewH = scroll:GetHeight();
+		if not contentH or not viewH then return; end
+		local max = math.max(0, contentH - viewH);
+		if max <= 0 then return; end
+		local val = scroll:GetVerticalScroll() - delta * 20;
+		scroll:SetVerticalScroll(math.max(0, math.min(max, val)));
+	end
+	scroll:SetScript("OnMouseWheel", OnWheel);
+	scroll:EnableMouse(true);
+	scroll:EnableMouseWheel(true);
+	scroll:SetFrameLevel(scroll:GetFrameLevel() + 10);
+	scroll:HookScript("OnScrollRangeChanged", function(self, xrange, yrange)
+		self.ScrollBar:SetShown(yrange and floor(yrange) ~= 0 or false);
 	end);
 
 	content = CreateFrame("Frame", nil, scroll);
-	content:SetSize(scroll:GetWidth() or 200, 100);
+	content:SetWidth(COLUMN_WIDTH);
 	scroll:SetScrollChild(content);
 
 	rows = {};
 	for i = 1, MAX_ROWS do
 		rows[i] = MakeRow(content);
-		rows[i]:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((i - 1) * ROW_HEIGHT));
-		rows[i]:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -((i - 1) * ROW_HEIGHT));
-		rows[i]:SetHeight(ROW_HEIGHT);
 	end
 
-	-- Button that opens the stat visibility picker.
-	editButton = CreateFrame("Button", nil, scroll, "UIPanelButtonTemplate");
-	editButton:SetSize(60, 20);
+	-- Edit button on the sidebar (text button; toggles the in-panel edit mode).
+	editButton = CreateFrame("Button", nil, PaperDollSidebarTabs or host, "UIPanelButtonTemplate");
+	editButton:SetSize(60, 22);
 	editButton:SetText(AHJ_L.CS_EditStats);
-	editButton:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 4);
-	editButton:SetScript("OnClick", ToggleConfig);
+	editButton:SetPoint("BOTTOMRIGHT", PaperDollSidebarTabs or host, "TOPRIGHT", -10, 4);
+	editButton:SetFrameStrata("TOOLTIP");
+	editButton:SetScript("OnClick", function()
+		configMode = not configMode;
+		editButton:SetText(configMode and AHJ_L.CS_Done or AHJ_L.CS_EditStats);
+		Refresh();
+	end);
+
+	-- Visibility = sidebar tab is the first one (paper doll) AND the paper-doll
+	-- pane itself is shown (main CharacterFrame tabs).
+	local sidebarActive = 1;
+	local function Sync()
+		local shown = sidebarActive == 1 and (not PaperDollFrame or PaperDollFrame:IsVisible());
+		scroll:SetShown(shown);
+		editButton:SetShown(shown);
+	end
+
+	-- Sidebar tabs (Titles / Equipment Manager etc.) switch via this Blizzard hook.
+	hooksecurefunc("PaperDollFrame_SetSidebar", function(self, index)
+		sidebarActive = index;
+		Sync();
+	end);
+
+	-- Main CharacterFrame tabs (paper doll / reputation / tokens).
+	if PaperDollFrame then
+		PaperDollFrame:HookScript("OnShow", Sync);
+		PaperDollFrame:HookScript("OnHide", Sync);
+	end
+
+	-- Poll fallback in case a switch path does not fire the hooks above.
+	local ticker = CreateFrame("Frame");
+	ticker:SetScript("OnUpdate", function(self, elapsed)
+		self.elapsed = (self.elapsed or 0) + elapsed;
+		if self.elapsed < 0.5 then return; end
+		self.elapsed = 0;
+		local shown = sidebarActive == 1 and (not PaperDollFrame or PaperDollFrame:IsVisible());
+		if shown ~= self.lastShown then
+			self.lastShown = shown;
+			Sync();
+		end
+	end);
 end
 
-local function Refresh()
+Refresh = function()
 	if not ready then return; end
 
-	local line = 0;
-	for _, cat in ipairs(CATEGORIES) do
-		line = line + 1;
-		local row = rows[line];
-		row.name:SetFontObject(_G["GameFontNormalLarge"]);
-		row.name:SetText(Label(cat.nameKey));
-		row.value:SetText("");
-		row:Show();
+	if HasSecrets() then
+		for i = 1, MAX_ROWS do rows[i]:Hide(); end
+		content:SetSize(COLUMN_WIDTH, 0);
+		return;
+	end
 
-		for _, entry in ipairs(cat.entries) do
-			if (not entry.show or entry.show()) and StatEnabled(entry.nameKey) then
-				local value = entry.get();
-				if value ~= nil then
-					line = line + 1;
-					local r = rows[line];
-					r.name:SetFontObject("GameFontNormalSmall");
-					r.name:SetText(Label(entry.nameKey));
-					r.value:SetText(value);
-					r:Show();
+	local idx = 0;
+	local y = 0;
+	for _, section in ipairs(SECTIONS) do
+		local numShown = 0;
+
+		-- Category row (section-level visibility toggle in edit mode).
+		local sectionKey = section.nameKey;
+		local sectionOn = StatEnabled(sectionKey);
+		if not configMode and not sectionOn then
+			-- Whole section hidden; skip without occupying rows or height.
+		else
+			idx = idx + 1;
+			local catRow = rows[idx];
+			catRow:ClearAllPoints();
+			catRow:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y);
+			catRow:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y);
+			catRow:SetHeight(20);
+			catRow.Background:SetColorTexture(1, 1, 1, 0.10);
+			catRow.Background:Show();
+			catRow.Label:SetFontObject(_G["GameFontHighlight"]);
+			catRow.Label:ClearAllPoints();
+			if configMode then
+				catRow.Label:SetPoint("LEFT", catRow.check, "RIGHT", 4, 0);
+			else
+				catRow.Label:SetPoint("LEFT", catRow, "LEFT", 4, 0);
+			end
+			catRow.Label:SetText(Label(sectionKey));
+			catRow.Value:SetText("");
+			catRow.key = sectionKey;
+			if configMode then
+				catRow.check:Show();
+				catRow.check:SetChecked(sectionOn);
+				catRow:SetAlpha(sectionOn and 1 or 0.32);
+			else
+				catRow.check:Hide();
+				catRow:SetAlpha(1);
+			end
+			catRow:Show();
+			y = y + 20;
+
+			if configMode or sectionOn then
+			for _, meta in ipairs(section.stats) do
+			if ShouldShow(meta) then
+				local statDef = PAPERDOLL_STATINFO[meta.key];
+				if (statDef and statDef.updateFunc) or meta.custom or meta.get then
+					idx = idx + 1;
+					local row = rows[idx];
+					row:ClearAllPoints();
+					row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y);
+					row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y);
+					row.key = meta.key;
+					row.Label:SetFontObject(_G["GameFontNormal"]);
+
+					if configMode then
+						-- Show every relevant row, dimmed when hidden; label moves right
+						-- of the checkbox so text is not covered.
+						row:Show();
+						if meta.custom then
+							meta.custom(row);
+						elseif statDef and statDef.updateFunc then
+							statDef.updateFunc(row, "player");
+						else
+							row.Label:SetText(Label(meta.labelKey));
+							row.Value:SetText(meta.get());
+							row.numericValue = meta.numeric and meta.numeric() or 0;
+						end
+						row.check:Show();
+						row.check:SetChecked(StatEnabled(meta.key));
+						row.Label:ClearAllPoints();
+						row.Label:SetPoint("LEFT", row.check, "RIGHT", 4, 0);
+						row.Background:Hide();
+						row:SetAlpha(StatEnabled(meta.key) and sectionOn and 1 or 0.32);
+						row:SetHeight(15);
+						numShown = numShown + 1;
+						y = y + 15;
+					else
+						if StatEnabled(meta.key) then
+							row:Show();
+							if meta.custom then
+								meta.custom(row);
+							elseif statDef and statDef.updateFunc then
+								statDef.updateFunc(row, "player");
+							else
+								row.Label:SetText(Label(meta.labelKey));
+								row.Value:SetText(meta.get());
+								row.numericValue = meta.numeric and meta.numeric() or 0;
+							end
+							if row.Label and row.Label:GetText() then
+								nameCache[meta.key] = row.Label:GetText();
+							end
+							if (meta.zero and row.numericValue == 0) or not row:IsShown() then
+								row:Hide();
+								idx = idx - 1;
+							else
+								row.check:Hide();
+								row.Label:ClearAllPoints();
+								row.Label:SetPoint("LEFT", row, "LEFT", 6, 0);
+								row:SetAlpha(1);
+								if meta.big then
+									row.Value:SetFontObject(_G["GameFontHighlightOutline22"]);
+									row.Value:ClearAllPoints();
+									row.Value:SetPoint("CENTER", row, "CENTER", 0, 0);
+									row:SetHeight(22);
+									y = y + 22;
+								else
+									row.Value:SetFontObject(_G["GameFontNormal"]);
+									row.Value:ClearAllPoints();
+									row.Value:SetPoint("RIGHT", row, "RIGHT", -6, 0);
+									row:SetHeight(15);
+									row.Background:SetColorTexture(1, 1, 1, 0.04);
+									row.Background:SetShown((numShown % 2) == 0);
+									y = y + 15;
+								end
+								numShown = numShown + 1;
+							end
+						else
+							row:Hide();
+							idx = idx - 1;
+						end
+					end
 				end
 			end
+			end
+			end
+
+			catRow:SetShown(numShown > 0);
 		end
 	end
 
-	for i = line + 1, MAX_ROWS do
+	for i = idx + 1, MAX_ROWS do
 		rows[i]:Hide();
 	end
 
-	-- Fit content height to visible rows; keep width in sync with the scroll viewport.
-	content:SetSize(scroll:GetWidth() or content:GetWidth(), line * ROW_HEIGHT);
+	content:SetSize(COLUMN_WIDTH, y);
 end
 
 function addon:InitStatsPanel()
@@ -355,76 +478,9 @@ function addon:InitStatsPanel()
 	Refresh();
 end
 
--- Refresh on spec change and whenever Blizzard rebuilds the stat pane.
+-- Refresh on Blizzard's own stat rebuilds and on spec change.
 hooksecurefunc("PaperDollFrame_UpdateStats", Refresh);
 
---------------------------------------------------------------
--- Stat visibility customization (account-wide, no per-character data)
---------------------------------------------------------------
-
-local editButton, configWindow;
-
-local function BuildConfigWindow()
-	configWindow = CreateFrame("Frame", nil, UIParent);
-	configWindow:SetSize(270, 420);
-	configWindow:SetPoint("CENTER");
-	configWindow:SetFrameStrata("DIALOG");
-	configWindow:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 8, right = 8, top = 8, bottom = 8 } });
-	configWindow:SetMovable(true);
-	configWindow:EnableMouse(true);
-	configWindow:RegisterForDrag("LeftButton");
-	configWindow:SetScript("OnDragStart", configWindow.StartMoving);
-	configWindow:SetScript("OnDragStop", configWindow.StopMovingOrSizing);
-	configWindow:EnableKeyboard(true);
-	configWindow:SetPropagateKeyboardInput(true);
-	configWindow:SetScript("OnKeyDown", function(self, key)
-		if key == "ESCAPE" then self:Hide(); end
-	end);
-
-	local title = configWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge");
-	title:SetPoint("TOP", configWindow, "TOP", 0, -10);
-	title:SetText(AHJ_L.CS_StatsCustomize);
-
-	local close = CreateFrame("Button", nil, configWindow, "UIPanelCloseButton");
-	close:SetPoint("TOPRIGHT", configWindow, "TOPRIGHT", -4, -4);
-	close:SetScript("OnClick", function() configWindow:Hide(); end);
-
-	local list = CreateFrame("ScrollFrame", nil, configWindow);
-	list:SetPoint("TOPLEFT", configWindow, "TOPLEFT", 12, -34);
-	list:SetPoint("BOTTOMRIGHT", configWindow, "BOTTOMRIGHT", -12, 12);
-	list:SetScript("OnMouseWheel", function(self, delta)
-		local min, max = self:GetVerticalScrollRange();
-		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 16)));
-	end);
-
-	local content = CreateFrame("Frame", nil, list);
-	list:SetScrollChild(content);
-
-	local y = 0;
-	for _, cat in ipairs(CATEGORIES) do
-		local heading = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
-		heading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -y);
-		heading:SetText(Label(cat.nameKey));
-		y = y + 18;
-
-		for _, entry in ipairs(cat.entries) do
-			local box = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate");
-			box:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -y);
-			box:SetSize(22, 22);
-			box:SetText(Label(entry.nameKey));
-			box:SetWidth(240);
-			box:SetChecked(StatEnabled(entry.nameKey));
-			box:SetScript("OnClick", function(self)
-				db.stats[entry.nameKey] = self:GetChecked() and true or false;
-				Refresh();
-			end);
-			y = y + 22;
-		end
-	end
-	content:SetSize(240, y);
-end
-
-ToggleConfig = function()
-	if not configWindow then BuildConfigWindow(); end
-	configWindow:SetShown(not configWindow:IsShown());
-end
+-- Blizzard UI loads before this addon, so initialize directly at file load.
+-- PLAYER_LOGIN / ADDON_LOADED call InitStatsPanel again as a no-op safety net.
+addon:InitStatsPanel();
