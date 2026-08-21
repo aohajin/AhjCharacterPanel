@@ -9,7 +9,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetDodgeChance GetParryChance GetBlockChance UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY
+-- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText hooksecurefunc PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetRangedCritChance GetSpellCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetSpeed GetDodgeChance GetParryChance GetBlockChance MAX_SPELL_SCHOOLS UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY
 
 -- Account-wide stat visibility toggles (shared by every character).
 -- Initialized in addon:InitDB() at our own ADDON_LOADED, when SavedVariables
@@ -45,15 +45,17 @@ local function IlvlColor(ilvl)
 	return "ff8000";
 end
 
--- Build a ratings entry: value = rating points, tooltip = points + converted %.
-local function RatingEntry(key, ratingConst, statKey)
+-- Build a ratings entry: value = rating points, tooltip = points + the
+-- rating-derived % bonus (labeled explicitly so it isn't mistaken for the
+-- total stat, which also includes non-rating sources).
+local function RatingEntry(key, ratingConst)
 	return {
-		key = key, labelKey = key, statKey = statKey,
+		key = key, labelKey = key,
 		get = function() return tostring(GetCombatRating(ratingConst)); end,
 		tooltip = function()
 			local r = GetCombatRating(ratingConst);
 			local b = GetCombatRatingBonus(ratingConst);
-			return string.format("%s: %d (%s %.2f%%)", Label(key), r, Label(statKey), b);
+			return string.format("%s: %d (%s %.2f%%)", Label(key), r, Label("CS_RatingBonus"), b);
 		end,
 	};
 end
@@ -147,15 +149,15 @@ local SECTIONS = {
 	{
 		nameKey = "CS_Cat_Ratings",
 		stats = {
-			RatingEntry("CS_Rating_Crit", CR_CRIT_MELEE, "CRIT_ABBR"),
-			RatingEntry("CS_Rating_Haste", CR_HASTE_MELEE, "HASTE_ABBR"),
-			RatingEntry("CS_Rating_Versatility", CR_VERSATILITY_DAMAGE_DONE, "VERSATILITY_ABBR"),
-			RatingEntry("CS_Rating_Mastery", CR_MASTERY, "MASTERY_ABBR"),
-			RatingEntry("CS_Rating_Lifesteal", CR_LIFESTEAL, "LIFESTEAL_ABBR"),
-			RatingEntry("CS_Rating_Avoidance", CR_AVOIDANCE, "AVOIDANCE_ABBR"),
-			RatingEntry("CS_Rating_Speed", CR_SPEED, "SPEED_ABBR"),
-			RatingEntry("CS_Rating_Dodge", CR_DODGE, "DODGE_ABBR"),
-			RatingEntry("CS_Rating_Parry", CR_PARRY, "PARRY_ABBR"),
+			RatingEntry("CS_Rating_Crit", CR_CRIT_MELEE),
+			RatingEntry("CS_Rating_Haste", CR_HASTE_MELEE),
+			RatingEntry("CS_Rating_Versatility", CR_VERSATILITY_DAMAGE_DONE),
+			RatingEntry("CS_Rating_Mastery", CR_MASTERY),
+			RatingEntry("CS_Rating_Lifesteal", CR_LIFESTEAL),
+			RatingEntry("CS_Rating_Avoidance", CR_AVOIDANCE),
+			RatingEntry("CS_Rating_Speed", CR_SPEED),
+			RatingEntry("CS_Rating_Dodge", CR_DODGE),
+			RatingEntry("CS_Rating_Parry", CR_PARRY),
 		},
 	},
 };
@@ -202,29 +204,47 @@ end
 
 --------------------------------------------------------------
 -- Two-decimal enhancement stats (mirrors DCS's DCSDecimals approach).
--- We override Blizzard's PaperDollFrame_Set* globals so the rows render
--- percentages like 25.30% instead of 26%. Blizzard's own pane is hidden, so
--- this only affects our list.
+-- We hook Blizzard's PaperDollFrame_Set* so the rows render percentages
+-- like 25.30% instead of 26%. Hooking (not overwriting) keeps the paper doll
+-- update path untainted: overwriting the globals tainted PaperDollFrame_UpdateStats,
+-- which made Blizzard's own setters error on secret values (restricted areas /
+-- combat) with "execution tainted by AhjCharacterPanel".
 --------------------------------------------------------------
 
-local function DecimalPctSetter(getter, labelKey)
-	return function(statFrame, unit)
-		if HasSecrets() then statFrame:Hide(); return; end
+local function DecimalPctHook(funcName, getter, labelKey)
+	hooksecurefunc(funcName, function(statFrame, unit)
+		if HasSecrets() then return; end
 		local value = getter();
 		PaperDollFrame_SetLabelAndText(statFrame, Label(labelKey), string.format("%.2f%%", value), false, value);
-		statFrame:Show();
-	end
+	end);
 end
 
-PaperDollFrame_SetCritChance = DecimalPctSetter(GetCritChance, "CRIT_ABBR");
-PaperDollFrame_SetHaste = DecimalPctSetter(GetHaste, "HASTE_ABBR");
-PaperDollFrame_SetVersatility = DecimalPctSetter(function() return GetVersatilityBonus(CR_VERSATILITY_DAMAGE_DONE); end, "VERSATILITY_ABBR");
-PaperDollFrame_SetMastery = DecimalPctSetter(GetMasteryEffect, "MASTERY_ABBR");
-PaperDollFrame_SetLifesteal = DecimalPctSetter(GetLifesteal, "LIFESTEAL_ABBR");
-PaperDollFrame_SetAvoidance = DecimalPctSetter(GetAvoidance, "AVOIDANCE_ABBR");
-PaperDollFrame_SetDodge = DecimalPctSetter(GetDodgeChance, "DODGE_ABBR");
-PaperDollFrame_SetParry = DecimalPctSetter(GetParryChance, "PARRY_ABBR");
-PaperDollFrame_SetBlock = DecimalPctSetter(GetBlockChance, "BLOCK_ABBR");
+-- Crit mirrors Blizzard's paper doll: the displayed crit is the highest of
+-- melee / ranged / spell crit, where spell crit is the lowest across spell
+-- schools (so every school reaches the shown value).
+local function GetMaxCritChance()
+	local minSpell = GetSpellCritChance(2);
+	for school = 3, MAX_SPELL_SCHOOLS do
+		minSpell = math.min(minSpell, GetSpellCritChance(school));
+	end
+	return math.max(minSpell, GetRangedCritChance(), GetCritChance());
+end
+
+DecimalPctHook("PaperDollFrame_SetCritChance", GetMaxCritChance, "CRIT_ABBR");
+DecimalPctHook("PaperDollFrame_SetHaste", GetHaste, "HASTE_ABBR");
+-- Versatility differs from crit/haste/mastery: GetVersatilityBonus() only
+-- returns the non-rating portion (talents/buffs etc.), so the rating-derived
+-- bonus must be added explicitly to match the 12.x paper doll formula.
+DecimalPctHook("PaperDollFrame_SetVersatility", function()
+	return GetCombatRatingBonus(CR_VERSATILITY_DAMAGE_DONE) + GetVersatilityBonus(CR_VERSATILITY_DAMAGE_DONE);
+end, "VERSATILITY_ABBR");
+DecimalPctHook("PaperDollFrame_SetMastery", GetMasteryEffect, "MASTERY_ABBR");
+DecimalPctHook("PaperDollFrame_SetLifesteal", GetLifesteal, "LIFESTEAL_ABBR");
+DecimalPctHook("PaperDollFrame_SetAvoidance", GetAvoidance, "AVOIDANCE_ABBR");
+DecimalPctHook("PaperDollFrame_SetSpeed", GetSpeed, "SPEED_ABBR");
+DecimalPctHook("PaperDollFrame_SetDodge", GetDodgeChance, "DODGE_ABBR");
+DecimalPctHook("PaperDollFrame_SetParry", GetParryChance, "PARRY_ABBR");
+DecimalPctHook("PaperDollFrame_SetBlock", GetBlockChance, "BLOCK_ABBR");
 
 --------------------------------------------------------------
 -- UI
