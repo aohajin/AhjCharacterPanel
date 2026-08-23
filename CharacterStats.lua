@@ -345,10 +345,17 @@ local function Build()
 	end);
 
 	-- Visibility = sidebar tab is the first one (paper doll) AND the paper-doll
-	-- pane itself is shown (main CharacterFrame tabs).
+	-- pane itself is shown (main CharacterFrame tabs) AND stats aren't secret
+	-- (combat / restricted areas): when stats are secret the whole panel hides
+	-- instead of showing a blank list.
 	local sidebarActive = 1;
+	local secretActive = false;
+	local lastShown;
+
 	local function Sync()
-		local shown = sidebarActive == 1 and (not PaperDollFrame or PaperDollFrame:IsVisible());
+		local shown = sidebarActive == 1
+			and (not PaperDollFrame or PaperDollFrame:IsVisible())
+			and not secretActive;
 		scroll:SetShown(shown);
 		editButton:SetShown(shown);
 	end
@@ -359,21 +366,38 @@ local function Build()
 		Sync();
 	end);
 
-	-- Main CharacterFrame tabs (paper doll / reputation / tokens).
+	-- Main CharacterFrame tabs (paper doll / reputation / tokens). Refresh on
+	-- show so a panel opened after leaving a secret state (Mythic+ / combat)
+	-- re-renders its rows instead of staying blank.
 	if PaperDollFrame then
-		PaperDollFrame:HookScript("OnShow", Sync);
+		PaperDollFrame:HookScript("OnShow", function()
+			Refresh();
+			Sync();
+		end);
 		PaperDollFrame:HookScript("OnHide", Sync);
 	end
 
-	-- Poll fallback in case a switch path does not fire the hooks above.
+	-- Poll fallback: keeps visibility and the secret state in sync even when
+	-- no stat event fires (e.g. leaving a Mythic+ / arena where the panel was
+	-- hidden mid-combat).
 	local ticker = CreateFrame("Frame");
 	ticker:SetScript("OnUpdate", function(self, elapsed)
 		self.elapsed = (self.elapsed or 0) + elapsed;
 		if self.elapsed < 0.5 then return; end
 		self.elapsed = 0;
-		local shown = sidebarActive == 1 and (not PaperDollFrame or PaperDollFrame:IsVisible());
-		if shown ~= self.lastShown then
-			self.lastShown = shown;
+		local secret = HasSecrets();
+		if secret ~= secretActive then
+			secretActive = secret;
+			Refresh();
+			Sync();
+			return;
+		end
+		local shown = sidebarActive == 1
+			and (not PaperDollFrame or PaperDollFrame:IsVisible())
+			and not secretActive;
+		if shown ~= lastShown then
+			lastShown = shown;
+			if shown then Refresh(); end
 			Sync();
 		end
 	end);
