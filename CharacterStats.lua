@@ -9,7 +9,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText hooksecurefunc PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetRangedCritChance GetSpellCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetSpeed GetDodgeChance GetParryChance GetBlockChance MAX_SPELL_SCHOOLS UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY C_Timer IsInInstance print unpack
+-- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText hooksecurefunc PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetRangedCritChance GetSpellCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetSpeed GetDodgeChance GetParryChance GetBlockChance MAX_SPELL_SCHOOLS UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY C_Timer C_ChallengeMode print unpack
 
 -- Account-wide stat visibility toggles (shared by every character).
 -- Initialized in addon:InitDB() at our own ADDON_LOADED, when SavedVariables
@@ -363,16 +363,17 @@ local function Build()
 	end);
 
 	-- Visibility = sidebar tab is the first one (paper doll) AND the paper-doll
-	-- pane itself is shown (main CharacterFrame tabs) AND the player isn't in an
-	-- instance AND isn't in combat: inside dungeons/raids/Mythic+ or during
-	-- combat the stats panel is hidden entirely instead of showing a blank list.
+	-- pane itself is shown (main CharacterFrame tabs) AND the player isn't in a
+	-- Mythic+ challenge AND isn't in combat: during a Mythic+ key or in combat
+	-- the stats panel is hidden entirely instead of showing a blank list.
+	-- Other instances (raids, normal/heroic dungeons) stay visible out of combat.
 	local sidebarActive = 1;
-	local inInstance = false;
+	local inChallenge = false;
 
 	local function Sync()
 		local shown = sidebarActive == 1
 			and (not PaperDollFrame or PaperDollFrame:IsVisible())
-			and not inInstance
+			and not inChallenge
 			and not InCombatLockdown();
 		scroll:SetShown(shown);
 		editButton:SetShown(shown);
@@ -384,13 +385,13 @@ local function Build()
 		Sync();
 	end);
 
-	-- Every time the panel is opened, check whether we're inside an instance
-	-- and re-render so the rows can never stay blank after leaving one. A
-	-- delayed second pass covers frames where Blizzard's layout isn't ready yet.
+	-- Every time the panel is opened, check whether a Mythic+ challenge is active
+	-- and re-render so the rows can never stay blank after leaving one. A delayed
+	-- second pass covers frames where Blizzard's layout isn't ready yet.
 	local showTimerPending = false;
 	if PaperDollFrame then
 		PaperDollFrame:HookScript("OnShow", function()
-			inInstance = IsInInstance();
+			inChallenge = C_ChallengeMode.IsChallengeModeActive();
 			SafeCall(Refresh);
 			Sync();
 			if not showTimerPending then
@@ -398,7 +399,7 @@ local function Build()
 				C_Timer.After(0.1, function()
 					showTimerPending = false;
 					if PaperDollFrame:IsShown() then
-						inInstance = IsInInstance();
+						inChallenge = C_ChallengeMode.IsChallengeModeActive();
 						SafeCall(Refresh);
 						Sync();
 					end
@@ -408,20 +409,23 @@ local function Build()
 		PaperDollFrame:HookScript("OnHide", Sync);
 	end
 
-	-- Instance enter/leave and combat start/end aren't observable via OnShow (the
+	-- Mythic+ start/end and combat start/end aren't observable via OnShow (the
 	-- panel may stay open across the transition), so listen for the events
 	-- instead. No polling.
 	local eventFrame = CreateFrame("Frame");
 	eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD");
 	eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA");
+	eventFrame:RegisterEvent("CHALLENGE_MODE_START");
+	eventFrame:RegisterEvent("CHALLENGE_MODE_RESET");
+	eventFrame:RegisterEvent("CHALLENGE_MODE_COMPLETED");
 	eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED");
 	eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED");
 	eventFrame:SetScript("OnEvent", function()
-		inInstance = IsInInstance();
+		inChallenge = C_ChallengeMode.IsChallengeModeActive();
 		Sync();
-		-- Leaving an instance or leaving combat re-enables the panel: re-render
+		-- Leaving a challenge or leaving combat re-enables the panel: re-render
 		-- so it shows rows instead of staying blank.
-		if not inInstance and not InCombatLockdown() then SafeCall(Refresh); end
+		if not inChallenge and not InCombatLockdown() then SafeCall(Refresh); end
 	end);
 end
 
