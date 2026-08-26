@@ -1,7 +1,7 @@
 ## Interface: 120100
 ## Title: AhjCharacterPanel
 ## Notes: Usable CharacterPanel without massive bloat of useless crap. Inspired by BetterCharacterPanel.
-## Version: 3.0.5
+## Version: 3.0.6
 ## Author: Ahj	
 ## X-Curse-Project-ID: 1652904
 ## SavedVariables: AhjCharacterPanelDB

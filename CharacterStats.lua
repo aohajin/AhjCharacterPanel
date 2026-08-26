@@ -9,7 +9,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText hooksecurefunc PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetRangedCritChance GetSpellCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetSpeed GetDodgeChance GetParryChance GetBlockChance MAX_SPELL_SCHOOLS UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY
+-- luacheck: globals CharacterStatsPane CharacterFrameInsetRight PaperDollSidebarTabs PaperDollFrame UIPanelScrollFrameTemplate PaperDollFrame_UpdateStats PaperDollFrame_SetLabelAndText hooksecurefunc PAPERDOLL_STATINFO PAPERDOLL_STATCATEGORIES GameFontNormal GameFontHighlight GameFontHighlightOutline22 GameFontNormalLarge GameTooltip C_SpecializationInfo GetSpecializationRoleEnum UnitClassBase UnitSex C_PaperDollInfo InCombatLockdown issecretvalue AbbreviateLargeNumbers GetAverageItemLevel GetInventoryItemDurability GetInventoryItemLink C_TooltipInfo GetCoinTextureString GetCombatRating GetCombatRatingBonus GetCritChance GetRangedCritChance GetSpellCritChance GetHaste GetVersatilityBonus GetMasteryEffect GetLifesteal GetAvoidance GetSpeed GetDodgeChance GetParryChance GetBlockChance MAX_SPELL_SCHOOLS UnitHonor UnitHonorMax UnitHonorLevel AhjCharacterPanelDB UIPanelButtonTemplate UICheckButtonTemplate CR_CRIT_MELEE CR_HASTE_MELEE CR_VERSATILITY_DAMAGE_DONE CR_MASTERY CR_LIFESTEAL CR_AVOIDANCE CR_SPEED CR_DODGE CR_PARRY C_Timer IsInInstance print unpack
 
 -- Account-wide stat visibility toggles (shared by every character).
 -- Initialized in addon:InitDB() at our own ADDON_LOADED, when SavedVariables
@@ -55,6 +55,7 @@ local function RatingEntry(key, ratingConst)
 		tooltip = function()
 			local r = GetCombatRating(ratingConst);
 			local b = GetCombatRatingBonus(ratingConst);
+			if issecretvalue(r) or issecretvalue(b) then return nil; end
 			return string.format("%s: %d (%s %.2f%%)", Label(key), r, Label("CS_RatingBonus"), b);
 		end,
 	};
@@ -202,6 +203,22 @@ local function HasSecrets()
 	return false;
 end
 
+-- Run a callback in pcall so a rendering error can never disable the calling
+-- script (ticker / OnShow / update hook) and permanently wedge the panel.
+-- Errors are printed once so the user can paste them back for diagnosis.
+local lastError;
+local function SafeCall(fn, ...)
+	local results = { pcall(fn, ...) };
+	if not results[1] then
+		if results[2] ~= lastError then
+			lastError = results[2];
+			print("|cffff2020AhjCharacterPanel error:|r " .. tostring(results[2]));
+		end
+		return false;
+	end
+	return true, select(2, unpack(results));
+end
+
 --------------------------------------------------------------
 -- Two-decimal enhancement stats (mirrors DCS's DCSDecimals approach).
 -- We hook Blizzard's PaperDollFrame_Set* so the rows render percentages
@@ -214,7 +231,8 @@ end
 local function DecimalPctHook(funcName, getter, labelKey)
 	hooksecurefunc(funcName, function(statFrame, unit)
 		if HasSecrets() then return; end
-		local value = getter();
+		local ok, value = SafeCall(getter);
+		if not ok or type(value) ~= "number" or issecretvalue(value) then return; end
 		PaperDollFrame_SetLabelAndText(statFrame, Label(labelKey), string.format("%.2f%%", value), false, value);
 	end);
 end
@@ -282,7 +300,7 @@ local function MakeRow(parent)
 	row.check:Hide();
 	row.check:SetScript("OnClick", function(self)
 		db.stats[row.key] = self:GetChecked() and true or false;
-		Refresh();
+		SafeCall(Refresh);
 	end);
 
 	row.Label = row:CreateFontString(nil, "OVERLAY", "GameFontNormal");
@@ -341,21 +359,21 @@ local function Build()
 	editButton:SetScript("OnClick", function()
 		configMode = not configMode;
 		editButton:SetText(configMode and AHJ_L.CS_Done or AHJ_L.CS_EditStats);
-		Refresh();
+		SafeCall(Refresh);
 	end);
 
 	-- Visibility = sidebar tab is the first one (paper doll) AND the paper-doll
-	-- pane itself is shown (main CharacterFrame tabs) AND stats aren't secret
-	-- (combat / restricted areas): when stats are secret the whole panel hides
-	-- instead of showing a blank list.
+	-- pane itself is shown (main CharacterFrame tabs) AND the player isn't in an
+	-- instance AND isn't in combat: inside dungeons/raids/Mythic+ or during
+	-- combat the stats panel is hidden entirely instead of showing a blank list.
 	local sidebarActive = 1;
-	local secretActive = false;
-	local lastShown;
+	local inInstance = false;
 
 	local function Sync()
 		local shown = sidebarActive == 1
 			and (not PaperDollFrame or PaperDollFrame:IsVisible())
-			and not secretActive;
+			and not inInstance
+			and not InCombatLockdown();
 		scroll:SetShown(shown);
 		editButton:SetShown(shown);
 	end
@@ -366,40 +384,44 @@ local function Build()
 		Sync();
 	end);
 
-	-- Main CharacterFrame tabs (paper doll / reputation / tokens). Refresh on
-	-- show so a panel opened after leaving a secret state (Mythic+ / combat)
-	-- re-renders its rows instead of staying blank.
+	-- Every time the panel is opened, check whether we're inside an instance
+	-- and re-render so the rows can never stay blank after leaving one. A
+	-- delayed second pass covers frames where Blizzard's layout isn't ready yet.
+	local showTimerPending = false;
 	if PaperDollFrame then
 		PaperDollFrame:HookScript("OnShow", function()
-			Refresh();
+			inInstance = IsInInstance();
+			SafeCall(Refresh);
 			Sync();
+			if not showTimerPending then
+				showTimerPending = true;
+				C_Timer.After(0.1, function()
+					showTimerPending = false;
+					if PaperDollFrame:IsShown() then
+						inInstance = IsInInstance();
+						SafeCall(Refresh);
+						Sync();
+					end
+				end);
+			end
 		end);
 		PaperDollFrame:HookScript("OnHide", Sync);
 	end
 
-	-- Poll fallback: keeps visibility and the secret state in sync even when
-	-- no stat event fires (e.g. leaving a Mythic+ / arena where the panel was
-	-- hidden mid-combat).
-	local ticker = CreateFrame("Frame");
-	ticker:SetScript("OnUpdate", function(self, elapsed)
-		self.elapsed = (self.elapsed or 0) + elapsed;
-		if self.elapsed < 0.5 then return; end
-		self.elapsed = 0;
-		local secret = HasSecrets();
-		if secret ~= secretActive then
-			secretActive = secret;
-			Refresh();
-			Sync();
-			return;
-		end
-		local shown = sidebarActive == 1
-			and (not PaperDollFrame or PaperDollFrame:IsVisible())
-			and not secretActive;
-		if shown ~= lastShown then
-			lastShown = shown;
-			if shown then Refresh(); end
-			Sync();
-		end
+	-- Instance enter/leave and combat start/end aren't observable via OnShow (the
+	-- panel may stay open across the transition), so listen for the events
+	-- instead. No polling.
+	local eventFrame = CreateFrame("Frame");
+	eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD");
+	eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA");
+	eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED");
+	eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED");
+	eventFrame:SetScript("OnEvent", function()
+		inInstance = IsInInstance();
+		Sync();
+		-- Leaving an instance or leaving combat re-enables the panel: re-render
+		-- so it shows rows instead of staying blank.
+		if not inInstance and not InCombatLockdown() then SafeCall(Refresh); end
 	end);
 end
 
@@ -463,7 +485,12 @@ Refresh = function()
 					row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y);
 					row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y);
 					row.key = meta.key;
-					row.tooltipText = meta.tooltip and meta.tooltip() or nil;
+					if meta.tooltip then
+						local ok, tip = SafeCall(meta.tooltip);
+						row.tooltipText = ok and tip or nil;
+					else
+						row.tooltipText = nil;
+					end
 					row.Label:SetFontObject(_G["GameFontNormal"]);
 
 					if configMode then
@@ -551,9 +578,9 @@ end
 
 function addon:InitStatsPanel()
 	addon:InitDB();
-	Build();
-	Refresh();
+	SafeCall(Build);
+	SafeCall(Refresh);
 end
 
 -- Refresh on Blizzard's own stat rebuilds and on spec change.
-hooksecurefunc("PaperDollFrame_UpdateStats", Refresh);
+hooksecurefunc("PaperDollFrame_UpdateStats", function() SafeCall(Refresh); end);
