@@ -28,7 +28,7 @@ This addon is **inspired by** BetterCharacterPanel (All Rights Reserved). It is 
 - `AhjCharacterPanel.lua` — gear slot overlays, inspect badge, enchant parsing.
 - `CharacterStats.lua` — the stats panel (Blizzard `PAPERDOLL_STATINFO` driven).
 - `Locales.lua` — localization (enUS base, zhCN/zhTW overrides).
-- `AhjCharacterPanel.toc` — addon table of contents (`## Interface: 120100` for 12.1.0).
+- `AhjCharacterPanel.toc` — addon table of contents (`## Interface: 120107` for 12.1.7).
 - `description.txt` — CurseForge page description (Markdown, EN + zhCN).
 
 ### Releasing
@@ -67,7 +67,7 @@ AhjCharacterPanel 的灵感来自经典的 **BetterCharacterPanel**。它保留�
 - `AhjCharacterPanel.lua` — 装备槽覆盖层、观察装等徽章、附魔解析。
 - `CharacterStats.lua` — 属性面板（基于暴雪 `PAPERDOLL_STATINFO`）。
 - `Locales.lua` — 本地化（enUS 基础，zhCN/zhTW 覆盖）。
-- `AhjCharacterPanel.toc` — 插件清单（`## Interface: 120100`，12.1.0）。
+- `AhjCharacterPanel.toc` — 插件清单（`## Interface: 120107`，12.1.7）。
 - `description.txt` — CurseForge 页面说明（Markdown，中英双语）。
 
 ### 发布

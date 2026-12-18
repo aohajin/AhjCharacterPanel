@@ -248,3 +248,20 @@ local StatShorts = {
 AHJ_L = L;
 AHJ_ENCHANT_NAMES = EnchantNames;
 AHJ_STAT_SHORTS = StatShorts;
+
+-- Money formatting. The global GetCoinTextureString was removed in 12.x and
+-- replaced by C_CurrencyInfo.GetCoinTextureString; falling back to tostring()
+-- would show the raw copper value (e.g. "11382138") instead of coin icons.
+function AHJ_CoinString(amount)
+	if issecretvalue and issecretvalue(amount) then return "--"; end
+	local formatter = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetCoinTextureString;
+	if formatter then
+		local ok, text = pcall(formatter, amount);
+		if ok and text then return text; end
+	end
+	if GetCoinText then
+		local ok, text = pcall(GetCoinText, amount, " ");
+		if ok and text then return text; end
+	end
+	return tostring(amount);
+end

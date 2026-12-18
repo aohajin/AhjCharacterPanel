@@ -104,7 +104,7 @@ local SECTIONS = {
 						if data and data.repairCost then total = total + data.repairCost; end
 					end
 				end
-				return (GetCoinTextureString and GetCoinTextureString(total)) or tostring(total);
+				return AHJ_CoinString(total);
 			end },
 		},
 	},

@@ -482,7 +482,7 @@ local function RenderSlot(box, button, unit)
 		local data = C_TooltipInfo.GetInventoryItem(unit, slot);
 		local cost = data and data.repairCost;
 		if cost and cost > 0 then
-			box.repair:SetText((GetCoinTextureString and GetCoinTextureString(cost)) or tostring(cost));
+			box.repair:SetText(AHJ_CoinString(cost));
 			box.repair:Show();
 		else
 			box.repair:Hide();
