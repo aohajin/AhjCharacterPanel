@@ -15,7 +15,7 @@
 
 local addonName, addon = ...;
 
--- luacheck: globals InspectFrame InspectPaperDollItemsFrame CharacterFrame C_PaperDollInfo C_TooltipInfo TooltipUtil C_Item C_Map C_SpecializationInfo InspectFrameTab3 GetInspectSpecialization GetSpecialization GetItemInfoInstant GetDetailedItemLevelInfo GetItemQualityColor GetInventoryItemQuality GetInventoryItemDurability GetInventoryItemLink GetExpansionForLevel UnitClassBase UnitIsUnit UnitLevel GetLocale GameFontHighlightOutline GameFontHighlightOutline22 GameFontNormalSmall GameFontHighlightSmall GetMaxLevelForPlayerExpansion GetMaxPlayerLevel IsLevelAtEffectiveMaxLevel GetCoinTextureString
+-- luacheck: globals InspectFrame InspectPaperDollItemsFrame InspectPaperDollFrameMixin InspectPaperDollFrame_SetLevel CharacterFrame C_PaperDollInfo C_TooltipInfo TooltipUtil C_Item C_Map C_SpecializationInfo InspectFrameTab3 GetInspectSpecialization GetSpecialization GetItemInfoInstant GetDetailedItemLevelInfo GetItemQualityColor GetInventoryItemQuality GetInventoryItemDurability GetInventoryItemLink GetExpansionForLevel UnitClassBase UnitIsUnit UnitLevel GetLocale GameFontHighlightOutline GameFontHighlightOutline22 GameFontNormalSmall GameFontHighlightSmall GetMaxLevelForPlayerExpansion GetMaxPlayerLevel IsLevelAtEffectiveMaxLevel GetCoinTextureString
 
 local print = function(...)
 	local parts = {};
@@ -358,18 +358,26 @@ local function isWrongArmor(unit, slot)
 		or itemSub == Enum.ItemArmorSubclass.Cosmetic or itemSub == Enum.ItemArmorSubclass.Generic then
 		return false;
 	end
-	local want = ARMOR_CLASS[UnitClassBase(unit)];
-	return itemSub ~= want;
+	-- UnitClassBase can be a secret value for restricted unit identities.
+	local class = UnitClassBase(unit);
+	if issecretvalue and issecretvalue(class) then return false; end
+	local want = ARMOR_CLASS[class];
+	return want ~= nil and itemSub ~= want;
 end
 
 -- Primary stat expected for the unit's current specialization.
 local function ExpectedStat(unit)
 	local specId;
 	if UnitIsUnit("player", unit) then
-		specId = C_SpecializationInfo.GetSpecializationInfo(GetSpecialization());
-	else
+		local spec = C_SpecializationInfo.GetSpecialization();
+		specId = spec and C_SpecializationInfo.GetSpecializationInfo(spec);
+	elseif C_SpecializationInfo.GetInspectSpecialization then
+		specId = C_SpecializationInfo.GetInspectSpecialization(unit);
+	elseif GetInspectSpecialization then
+		-- Pre-12.1 fallback only.
 		specId = GetInspectSpecialization(unit);
 	end
+	if issecretvalue and issecretvalue(specId) then return nil; end
 	return specId and SPEC_PRIMARY[specId];
 end
 
@@ -604,6 +612,12 @@ function addon:PLAYER_LOGIN()
 	addon:InitStatsPanel();
 end
 
+local function RefreshInspectBadge()
+	if not InspectFrame or not InspectFrame.unit then return; end
+	EnsureBadge();
+	RenderBadge(InspectFrame.unit);
+end
+
 local inspectReady = false;
 function addon:SetupInspect()
 	if inspectReady then return; end
@@ -613,11 +627,13 @@ function addon:SetupInspect()
 	hooksecurefunc("InspectPaperDollItemSlotButton_Update", function(button)
 		RefreshSlot(button, InspectFrame.unit);
 	end);
-	hooksecurefunc("InspectPaperDollFrame_SetLevel", function()
-		if not InspectFrame.unit then return; end
-		EnsureBadge();
-		RenderBadge(InspectFrame.unit);
-	end);
+	-- 12.1 moved the level refresh into InspectPaperDollFrameMixin:SetLevel;
+	-- the old global InspectPaperDollFrame_SetLevel was removed.
+	if InspectPaperDollFrameMixin and InspectPaperDollFrameMixin.SetLevel then
+		hooksecurefunc(InspectPaperDollFrameMixin, "SetLevel", RefreshInspectBadge);
+	elseif type(InspectPaperDollFrame_SetLevel) == "function" then
+		hooksecurefunc("InspectPaperDollFrame_SetLevel", RefreshInspectBadge);
+	end
 end
 
 function addon:ADDON_LOADED(name)
